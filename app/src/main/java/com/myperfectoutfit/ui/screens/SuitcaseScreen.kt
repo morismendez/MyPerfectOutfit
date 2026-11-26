@@ -32,7 +32,6 @@ import com.myperfectoutfit.ui.viewmodel.SuitcaseViewModel
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SuitcaseScreen(
     viewModel: SuitcaseViewModel = hiltViewModel(),

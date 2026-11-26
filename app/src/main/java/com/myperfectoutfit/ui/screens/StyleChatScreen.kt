@@ -44,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.core.content.FileProvider
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StyleChatScreen(
     viewModel: StyleChatViewModel = hiltViewModel(),

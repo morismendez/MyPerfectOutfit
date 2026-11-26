@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.myperfectoutfit.R
 import com.myperfectoutfit.ui.enums.AdvisorFeature
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAdvisorScreen() {
     var selectedFeature by remember { mutableStateOf<AdvisorFeature?>(null) }
@@ -68,7 +66,6 @@ fun AdvisorMenu(onFeatureSelected: (AdvisorFeature) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeatureCard(feature: AdvisorFeature, onClick: () -> Unit) {
     Card(
