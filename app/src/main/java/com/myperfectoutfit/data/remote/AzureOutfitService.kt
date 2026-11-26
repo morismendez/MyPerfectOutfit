@@ -270,7 +270,7 @@ class AzureOutfitService @Inject constructor() {
         return getFieldsForClass(clazz)
     }
 
-    private fun getFieldsForClass(clazz: Class<*>): String {
+    private fun getFieldsForClass(clazz: Class<out Any>): String {
         val excluded = setOf("id", "userId", "code", "imageUrl", "laundryState", "isAvailable")
         return clazz.declaredFields
             .filter { field ->

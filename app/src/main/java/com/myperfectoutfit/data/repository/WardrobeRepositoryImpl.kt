@@ -321,7 +321,7 @@ class WardrobeRepositoryImpl(
         customGarments.forEach { garment ->
             val category = customDao.getCategoryById(garment.categoryId)
             if (category?.needsLaundry == true) {
-                customDao.updateLaundryState(garment.id, LaundryState.IN_LAUNDRY.name)
+                customDao.updateLaundryState(garment.id, LaundryState.IN_LAUNDRY)
             } else {
                 customDao.updateAvailability(garment.id, false)
             }

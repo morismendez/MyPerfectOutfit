@@ -79,7 +79,7 @@ class TripReviewViewModel @Inject constructor(
                 repository.getAllWatches(suitcase.userId),
                 repository.getAllCustomGarments(suitcase.userId)
             ) { flows ->
-                flows.flatMap { it as List<*> }
+                flows.flatMap { (it as? List<Any>) ?: emptyList() }
             }.first()
 
             val garmentData = suitcase.garmentIds.split(",")
@@ -200,7 +200,7 @@ class TripReviewViewModel @Inject constructor(
                 repository.getAllWatches(trip.userId),
                 repository.getAllCustomGarments(trip.userId)
             ) { flows ->
-                flows.flatMap { it as List<*> }
+                flows.flatMap { (it as? List<Any>) ?: emptyList() }
             }.first()
 
             // Actualizar lavandería en el repositorio principal

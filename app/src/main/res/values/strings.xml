@@ -271,6 +271,16 @@
     <string name="save_to_folder">Save Backup to Folder</string>
     <string name="restore_from_file">Restore from File</string>
     <string name="backup_error">Error creating backup.</string>
+    <string name="backup_creating_title">Creating Backup</string>
+    <string name="backup_creating_message">Compressing database and wardrobe images, please wait…</string>
+    <string name="backup_saving_title">Saving Backup</string>
+    <string name="backup_saving_message">Writing backup to selected folder…</string>
+    <string name="backup_save_success">Backup saved successfully.</string>
+    <string name="backup_save_error">Error saving backup file.</string>
+    <string name="restore_in_progress_title">Restoring Backup</string>
+    <string name="restore_in_progress_message">Restoring database and images, please wait…</string>
+    <string name="restore_success">Restore completed successfully. Please restart the app.</string>
+    <string name="restore_failed">Restore failed.</string>
 
     <!-- AI Advisor & Generator -->
     <string name="advisor_menu_title">AI Fashion Advisor</string>

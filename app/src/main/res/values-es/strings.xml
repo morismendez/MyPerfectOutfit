@@ -271,6 +271,16 @@
     <string name="save_to_folder">Guardar en Carpeta</string>
     <string name="restore_from_file">Restaurar desde Archivo</string>
     <string name="backup_error">Error al crear respaldo.</string>
+    <string name="backup_creating_title">Creando Respaldo</string>
+    <string name="backup_creating_message">Comprimiendo base de datos e imágenes del armario, por favor espera…</string>
+    <string name="backup_saving_title">Guardando Respaldo</string>
+    <string name="backup_saving_message">Escribiendo respaldo en la carpeta seleccionada…</string>
+    <string name="backup_save_success">Respaldo guardado exitosamente.</string>
+    <string name="backup_save_error">Error al guardar el archivo de respaldo.</string>
+    <string name="restore_in_progress_title">Restaurando Respaldo</string>
+    <string name="restore_in_progress_message">Restaurando base de datos e imágenes, por favor espera…</string>
+    <string name="restore_success">Restauración exitosa. Por favor reinicia la app.</string>
+    <string name="restore_failed">Fallo en la restauración.</string>
 
     <!-- AI Advisor & Generator -->
     <string name="advisor_menu_title">Asesor de Moda IA</string>
@@ -364,8 +374,8 @@
     <string name="selected_label">Seleccionado</string>
 
     <!-- Planner & Laundry -->
-    <string name="planner_title">Future Planner</string>
-    <string name="laundry_title">Laundry</string>
+    <string name="planner_title">Planificador Futuro</string>
+    <string name="laundry_title">Lavandería</string>
     <string name="mark_all_clean">Marcar todo como Limpio</string>
     <string name="empty_laundry">¡No hay prendas en la lavandería!</string>
 

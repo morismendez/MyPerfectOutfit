@@ -32,22 +32,7 @@ fun AiAdvisorScreen() {
         
         when (selectedFeature) {
             AdvisorFeature.DAILY_OUTFIT -> {
-                Scaffold(
-                    topBar = {
-                        TopAppBar(
-                            title = { Text(stringResource(AdvisorFeature.DAILY_OUTFIT.titleRes)) },
-                            navigationIcon = {
-                                IconButton(onClick = { selectedFeature = null }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.btn_back))
-                                }
-                            }
-                        )
-                    }
-                ) { padding ->
-                    Box(modifier = Modifier.padding(padding)) {
-                        OutfitGeneratorScreen()
-                    }
-                }
+                OutfitGeneratorScreen(onBack = { selectedFeature = null })
             }
             AdvisorFeature.SUITCASE_IA -> SuitcaseScreen { selectedFeature = null }
             AdvisorFeature.FUTURE_PLANNER -> PlanningScreen { selectedFeature = null }

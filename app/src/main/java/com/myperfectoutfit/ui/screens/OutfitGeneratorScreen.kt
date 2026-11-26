@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
@@ -35,6 +36,7 @@ import java.util.Locale
 @Composable
 fun OutfitGeneratorScreen(
     viewModel: OutfitViewModel = hiltViewModel(),
+    onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -143,92 +145,138 @@ fun OutfitGeneratorScreen(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        if (uiState.isTripModeActive) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.FlightTakeoff, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.active_trip_mode, uiState.activeTripName ?: ""),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
-        }
-
-        // Entrada de preferencia puntual del usuario
-        OutlinedTextField(
-            value = uiState.userInstruction,
-            onValueChange = { viewModel.onInstructionChanged(it) },
-            label = { Text(stringResource(R.string.user_instruction_label)) },
-            placeholder = { Text(stringResource(R.string.user_instruction_placeholder)) },
-            modifier = Modifier.fillMaxWidth(),
-            maxLines = 3
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Sección de Prendas Base
-        Text(text = stringResource(R.string.base_garments_title), style = MaterialTheme.typography.titleSmall)
+        // Cabecera integrada / unificada (Back + Título)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { showGarmentPicker = true }) {
-                Icon(Icons.Default.AddCircle, contentDescription = stringResource(R.string.add_base_garment), tint = MaterialTheme.colorScheme.primary)
-            }
-            
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(36.dp)
             ) {
-                items(uiState.baseGarments) { item ->
-                    Box {
-                        Card(
-                            modifier = Modifier.size(50.dp),
-                            elevation = CardDefaults.cardElevation(1.dp)
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.btn_back)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.generator_title),
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
+
+        // Contenedor de controles iniciales en tarjeta ligera (Propuesta 1)
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+            ),
+            elevation = CardDefaults.cardElevation(0.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (uiState.isTripModeActive) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AsyncImage(
-                                model = item.imageUrl,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                            Icon(Icons.Default.FlightTakeoff, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.active_trip_mode, uiState.activeTripName ?: ""),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
-                        Icon(
-                            Icons.Default.Cancel,
-                            contentDescription = stringResource(R.string.remove_garment),
-                            modifier = Modifier
-                                .size(16.dp)
-                                .align(Alignment.TopEnd)
-                                .clickable { viewModel.toggleBaseGarment(item) },
-                            tint = MaterialTheme.colorScheme.error
-                        )
                     }
+                }
+
+                // Entrada de preferencia puntual del usuario
+                OutlinedTextField(
+                    value = uiState.userInstruction,
+                    onValueChange = { viewModel.onInstructionChanged(it) },
+                    label = { Text(stringResource(R.string.user_instruction_label), style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text(stringResource(R.string.user_instruction_placeholder), style = MaterialTheme.typography.bodySmall) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 2,
+                    textStyle = MaterialTheme.typography.bodyMedium
+                )
+
+                // Sección de Prendas Base
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.base_garments_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { showGarmentPicker = true },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.AddCircle, contentDescription = stringResource(R.string.add_base_garment), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+
+                if (uiState.baseGarments.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(uiState.baseGarments) { item ->
+                            Box {
+                                Card(
+                                    modifier = Modifier.size(44.dp),
+                                    elevation = CardDefaults.cardElevation(1.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = item.imageUrl,
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
+                                Icon(
+                                    Icons.Default.Cancel,
+                                    contentDescription = stringResource(R.string.remove_garment),
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clickable { viewModel.toggleBaseGarment(item) },
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { viewModel.consultAiForOutfit() },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !uiState.isLoading,
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.btn_generate_outfit), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-
-        Button(
-            onClick = { viewModel.consultAiForOutfit() },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !uiState.isLoading
-        ) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.btn_generate_outfit))
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
 
         Box(
             modifier = Modifier.weight(1f)

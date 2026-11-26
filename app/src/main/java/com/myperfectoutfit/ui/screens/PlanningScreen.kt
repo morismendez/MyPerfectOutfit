@@ -178,23 +178,6 @@ fun PlanningScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.planner_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.btn_back))
-                    }
-                },
-                actions = {
-                    if (!isPastDate) {
-                        IconButton(onClick = { showAiPlanningDialog = true }) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = stringResource(R.string.plan_ai_title), tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-            )
-        },
         floatingActionButton = {
             if (!isPastDate) {
                 FloatingActionButton(onClick = { showAddDialog = true }) {
@@ -203,18 +186,64 @@ fun PlanningScreen(
             }
         }
     ) { padding ->
-        Column(modifier = Modifier.padding(padding)) {
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .padding(16.dp)
+        ) {
+            // Cabecera integrada / unificada (Back + Título + Acción IA)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.btn_back)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.planner_title),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
+
+                if (!isPastDate) {
+                    IconButton(
+                        onClick = { showAiPlanningDialog = true },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = stringResource(R.string.plan_ai_title),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
             if (uiState.isTripModeActive) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.FlightTakeoff, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(Icons.Default.FlightTakeoff, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.active_trip_mode, uiState.activeTripName ?: ""),
                             style = MaterialTheme.typography.labelSmall,
@@ -224,20 +253,24 @@ fun PlanningScreen(
                 }
             }
 
-            // Instrucción IA
+            // Instrucción IA compacta
             OutlinedTextField(
                 value = uiState.userInstruction,
                 onValueChange = { viewModel.onInstructionChanged(it) },
-                label = { Text(stringResource(R.string.ai_instruction_label)) },
-                placeholder = { Text(stringResource(R.string.ai_instruction_placeholder)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                label = { Text(stringResource(R.string.ai_instruction_label), style = MaterialTheme.typography.bodySmall) },
+                placeholder = { Text(stringResource(R.string.ai_instruction_placeholder), style = MaterialTheme.typography.bodySmall) },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+                textStyle = MaterialTheme.typography.bodyMedium,
                 trailingIcon = {
-                    if (uiState.isLoading) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    if (uiState.isLoading) CircularProgressIndicator(modifier = Modifier.size(20.dp))
                 }
             )
 
+            Spacer(modifier = Modifier.height(8.dp))
+
             Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -253,9 +286,11 @@ fun PlanningScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (uiState.plannedOutfits.isEmpty()) {

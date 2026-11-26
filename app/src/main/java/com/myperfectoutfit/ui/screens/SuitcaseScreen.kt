@@ -69,31 +69,39 @@ fun SuitcaseScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.suitcase_screen_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { if (currentStep > 1) currentStep-- else onBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.btn_back))
-                    }
-                }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { padding ->
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .padding(padding)
-                .consumeWindowInsets(padding)
-                .imePadding()
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
-            // Indicador de pasos
+            // Cabecera integrada / unificada (Back + Título)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { if (currentStep > 1) currentStep-- else onBack() },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.btn_back)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.suitcase_screen_title),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
+
+            // Indicador de pasos compacto
             LinearProgressIndicator(
                 progress = { currentStep / 3f },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
             )
 
             AnimatedContent(
@@ -117,6 +125,10 @@ fun SuitcaseScreen(
                 }
             }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 

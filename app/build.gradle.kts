@@ -67,6 +67,11 @@ android {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.generateKotlin", "true")
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -94,6 +99,7 @@ dependencies {
     ksp(libs.room.compiler)
 
     // Hilt
+    ksp("org.jetbrains.kotlinx:kotlinx-metadata-jvm:0.9.0")
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)

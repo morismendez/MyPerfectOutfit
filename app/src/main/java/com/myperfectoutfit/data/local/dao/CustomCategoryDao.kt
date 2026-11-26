@@ -3,6 +3,7 @@ package com.myperfectoutfit.data.local.dao
 import androidx.room.*
 import com.myperfectoutfit.data.local.entities.CustomCategoryEntity
 import com.myperfectoutfit.data.local.entities.CustomGarmentEntity
+import com.myperfectoutfit.data.local.enums.LaundryState
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -38,7 +39,7 @@ interface CustomCategoryDao {
     suspend fun deleteGarment(garment: CustomGarmentEntity)
     
     @Query("UPDATE custom_garments SET laundryState = :state WHERE id = :garmentId")
-    suspend fun updateLaundryState(garmentId: Long, state: String)
+    suspend fun updateLaundryState(garmentId: Long, state: LaundryState)
 
     @Query("UPDATE custom_garments SET isAvailable = :isAvailable WHERE id = :garmentId")
     suspend fun updateAvailability(garmentId: Long, isAvailable: Boolean)

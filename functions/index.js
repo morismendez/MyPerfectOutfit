@@ -34,7 +34,9 @@ exports.getOutfitRecommendation = functions.runWith({
 
         return response.data.choices[0].message.content;
     } catch (error) {
-        const detail = error.response?.data?.error?.message || error.message;
+        const errorData = error.response?.data?.error;
+        console.error("Azure OpenAI Error Detail:", JSON.stringify(errorData || error.message));
+        const detail = errorData?.message || error.message;
         throw new functions.https.HttpsError("internal", detail);
     }
 });

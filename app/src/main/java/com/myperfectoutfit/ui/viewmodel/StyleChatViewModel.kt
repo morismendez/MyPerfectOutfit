@@ -23,6 +23,7 @@ data class ChatMessage(
 
 data class StyleChatUiState(
     val userId: Long = 0,
+    val userName: String = "",
     val messages: List<ChatMessage> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
@@ -43,14 +44,14 @@ class StyleChatViewModel @Inject constructor(
         viewModelScope.launch {
             repository.getPrimaryUser().collect { user ->
                 user?.let {
-                    _uiState.update { it.copy(userId = user.id) }
-                    loadHistory(user.id)
+                    _uiState.update { state -> state.copy(userId = user.id, userName = user.name) }
+                    loadHistory(user.id, user.name)
                 }
             }
         }
     }
 
-    private fun loadHistory(userId: Long) {
+    private fun loadHistory(userId: Long, userName: String = "") {
         viewModelScope.launch {
             // Necesitamos el inventario para re-vincular las fotos en el historial
             val allGarmentsFlow = combine(
@@ -59,7 +60,7 @@ class StyleChatViewModel @Inject constructor(
                 repository.getAllDresses(userId), repository.getAllSkirts(userId),
                 repository.getAllTies(userId), repository.getAllWatches(userId),
                 repository.getAllBags(userId), repository.getAllFragrances(userId)
-            ) { flows -> flows.flatMap { (it as? List<*>) ?: emptyList<Any>() } }
+            ) { flows -> flows.flatMap { (it as? List<Any>) ?: emptyList() } }
 
             combine(repository.getChatHistory(userId), allGarmentsFlow) { entities, inventory ->
                 entities.map { entity ->
@@ -69,11 +70,7 @@ class StyleChatViewModel @Inject constructor(
                     }
 
                     val rawText = entity.text.split("SUGGESTED_IDS:")[0].trim()
-                    val cleanedHistoryText = rawText
-                        .replace(Regex("""\(?\b(SHIRT|PANT|SHOE|TIE|WATCH|FRAGRANCE|JACKET|BAG|DRESS|SKIRT|CUSTOM)_\d+\)?""", RegexOption.IGNORE_CASE), "")
-                        .replace(Regex("""\s\s+"""), " ")
-                        .replace(Regex("""\s+([,.;:])"""), "$1")
-                        .trim()
+                    val cleanedHistoryText = cleanDisplayText(rawText)
 
                     ChatMessage(
                         text = cleanedHistoryText,
@@ -86,11 +83,29 @@ class StyleChatViewModel @Inject constructor(
             }.collect { messages ->
                 _uiState.update { state ->
                     state.copy(
-                        messages = messages.ifEmpty { listOf(getWelcomeMessage()) }
+                        messages = messages.ifEmpty { listOf(getWelcomeMessage(userName)) }
                     )
                 }
             }
         }
+    }
+
+    private fun cleanDisplayText(rawText: String): String {
+        return rawText
+            // Remover cualquier ID remanente como (SHIRT_1)
+            .replace(Regex("""\(?\b(SHIRT|PANT|SHOE|TIE|WATCH|FRAGRANCE|JACKET|BAG|DRESS|SKIRT|CUSTOM)_\d+\)?""", RegexOption.IGNORE_CASE), "")
+            // Asegurar que cada viñeta '•' que esté precedida de texto tenga su salto de línea
+            .replace(Regex("""(?<!\n)[ \t]*•[ \t]*"""), "\n• ")
+            // Limpiar espacios indebidos antes de signos de puntuación (ej: "Moris !" -> "Moris!")
+            .replace(Regex("""[ \t]+([,.;:!?])"""), "$1")
+            // Reemplazar múltiples espacios horizontales en la misma línea por uno solo (preserva \n)
+            .replace(Regex("""[^\S\r\n]+"""), " ")
+            // Eliminar espacios al inicio o final de cada línea
+            .lines()
+            .joinToString("\n") { it.trim() }
+            // Normalizar a máximo dos saltos de línea consecutivos
+            .replace(Regex("""\n{3,}"""), "\n\n")
+            .trim()
     }
 
     private fun findItemInInventory(id: String, inventory: List<Any?>): SuitcaseItem? {
@@ -128,13 +143,16 @@ class StyleChatViewModel @Inject constructor(
         }
     }
 
-    private fun getWelcomeMessage() = ChatMessage(
-        text = if (java.util.Locale.getDefault().language == "es") 
-            "¡Hola! Soy tu asistente de estilo personal. ¿En qué puedo ayudarte hoy con tu armario o alguna combinación?"
-        else 
-            "Hello! I am your personal style assistant. How can I help you today with your wardrobe or outfit combinations?",
-        isUser = false
-    )
+    private fun getWelcomeMessage(userName: String = ""): ChatMessage {
+        val greeting = if (userName.isNotBlank()) "¡Hola, $userName!" else "¡Hola!"
+        return ChatMessage(
+            text = if (java.util.Locale.getDefault().language == "es") 
+                "$greeting Soy tu asesor de estilo personal. ¿En qué puedo ayudarte hoy con tu armario o alguna combinación?"
+            else 
+                "Hello${if (userName.isNotBlank()) " $userName" else ""}! I am your personal style assistant. How can I help you today with your wardrobe or outfit combinations?",
+            isUser = false
+        )
+    }
 
     fun sendMessage(text: String, imageUri: android.net.Uri? = null, imageBitmap: android.graphics.Bitmap? = null) {
         val userId = _uiState.value.userId
@@ -163,41 +181,43 @@ class StyleChatViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                // 1. Recopilar inventario COMPLETO
-                val inventory = combine(
-                    repository.getAllShirts(userId),
-                    repository.getAllPants(userId),
-                    repository.getAllShoes(userId),
-                    repository.getAllJackets(userId),
-                    repository.getAllDresses(userId),
-                    repository.getAllSkirts(userId),
-                    repository.getAllTies(userId),
-                    repository.getAllWatches(userId),
-                    repository.getAllBags(userId),
-                    repository.getAllFragrances(userId)
-                ) { flows ->
-                    mapOf(
-                        "Camisas" to flows[0],
-                        "Pantalones" to flows[1],
-                        "Zapatos" to flows[2],
-                        "Chaquetas" to flows[3],
-                        "Vestidos" to flows[4],
-                        "Faldas" to flows[5],
-                        "Corbatas" to flows[6],
-                        "Relojes" to flows[7],
-                        "Bolsos" to flows[8],
-                        "Fragancias" to flows[9]
-                    )
-                }.first()
+                // 1. Recopilar inventario COMPLETO con timeout para evitar suspensión indefinida
+                val inventory = kotlinx.coroutines.withTimeoutOrNull(2500) {
+                    combine(
+                        repository.getAllShirts(userId),
+                        repository.getAllPants(userId),
+                        repository.getAllShoes(userId),
+                        repository.getAllJackets(userId),
+                        repository.getAllDresses(userId),
+                        repository.getAllSkirts(userId),
+                        repository.getAllTies(userId),
+                        repository.getAllWatches(userId),
+                        repository.getAllBags(userId),
+                        repository.getAllFragrances(userId)
+                    ) { flows ->
+                        mapOf(
+                            "Camisas" to flows[0],
+                            "Pantalones" to flows[1],
+                            "Zapatos" to flows[2],
+                            "Chaquetas" to flows[3],
+                            "Vestidos" to flows[4],
+                            "Faldas" to flows[5],
+                            "Corbatas" to flows[6],
+                            "Relojes" to flows[7],
+                            "Bolsos" to flows[8],
+                            "Fragancias" to flows[9]
+                        )
+                    }.first()
+                } ?: emptyMap()
 
                 // 2. Obtener historial reciente, planes futuros y maletas
                 val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
                 val nextWeek = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 7) }
                 val nextWeekStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(nextWeek.time)
 
-                val history = repository.getFullHistory(userId).first().take(20)
-                val planning = planningRepository.getPlannedOutfitsInRange(userId, today, nextWeekStr).first()
-                val suitcases = suitcaseRepository.getAllSuitcases(userId).first().filter { !it.isCompleted }
+                val history = kotlinx.coroutines.withTimeoutOrNull(1500) { repository.getFullHistory(userId).first() }?.take(20) ?: emptyList()
+                val planning = kotlinx.coroutines.withTimeoutOrNull(1500) { planningRepository.getPlannedOutfitsInRange(userId, today, nextWeekStr).first() } ?: emptyList()
+                val suitcases = kotlinx.coroutines.withTimeoutOrNull(1500) { suitcaseRepository.getAllSuitcases(userId).first() }?.filter { !it.isCompleted } ?: emptyList()
 
                 // 3. Obtener reglas de estilo
                 val rules = repository.getActiveStyleRules(userId).firstOrNull() ?: emptyList()
@@ -208,6 +228,7 @@ class StyleChatViewModel @Inject constructor(
                 // 5. Consultar a la IA
                 val responseRaw = azureService.getStyleAdvice(
                     userQuery = text,
+                    userName = _uiState.value.userName,
                     inventory = inventory,
                     styleRules = rules,
                     chatHistory = chatHistory,
@@ -217,7 +238,25 @@ class StyleChatViewModel @Inject constructor(
                     imageBitmap = imageBitmap
                 )
                 
-                // Parsear sugerencias
+                // Verificar si la respuesta es una falla del sistema o guardrail de imagen
+                val isErrorResponse = responseRaw.startsWith("Lo siento, he tenido un problema al analizar tu estilo", ignoreCase = true) ||
+                        responseRaw.startsWith("La imagen adjunta no parece contener", ignoreCase = true) ||
+                        responseRaw.startsWith("The attached image does not appear", ignoreCase = true) ||
+                        responseRaw.startsWith("Tu consulta o las prendas", ignoreCase = true) ||
+                        responseRaw.startsWith("Your request triggered", ignoreCase = true) ||
+                        responseRaw.startsWith("An error occurred", ignoreCase = true)
+
+                if (isErrorResponse) {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = responseRaw
+                        ) 
+                    }
+                    return@launch
+                }
+
+                // Parsear sugerencias (solo si la IA emitió SUGGESTED_IDS: porque el usuario pidió ver prendas)
                 val parts = responseRaw.split("SUGGESTED_IDS:")
                 val responseCleanText = parts[0].trim()
                 
@@ -225,18 +264,10 @@ class StyleChatViewModel @Inject constructor(
                     parts[1].split(",").map { it.trim() }.filter { it.isNotBlank() }
                 } else emptyList()
 
-                // Extraer también cualquier ID que la IA haya mencionado directamente en el texto
-                val inlineIdsRegex = Regex("""\b(SHIRT|PANT|SHOE|TIE|WATCH|FRAGRANCE|JACKET|BAG|DRESS|SKIRT|CUSTOM)_\d+\b""", RegexOption.IGNORE_CASE)
-                val inlineIds = inlineIdsRegex.findAll(responseCleanText).map { it.value.uppercase() }.toList()
+                val allSuggestedIds = suggestedIdsFromTag.distinct()
 
-                val allSuggestedIds = (suggestedIdsFromTag + inlineIds).distinct()
-
-                // Limpiar del texto visible cualquier aparición de IDs como (SHIRT_2), [SHOE_1], SHIRT_2, etc.
-                val finalDisplayText = responseCleanText
-                    .replace(Regex("""\(?\b(SHIRT|PANT|SHOE|TIE|WATCH|FRAGRANCE|JACKET|BAG|DRESS|SKIRT|CUSTOM)_\d+\)?""", RegexOption.IGNORE_CASE), "")
-                    .replace(Regex("""\s\s+"""), " ")
-                    .replace(Regex("""\s+([,.;:])"""), "$1")
-                    .trim()
+                // Limpiar del texto visible y formatear párrafos y viñetas
+                val finalDisplayText = cleanDisplayText(responseCleanText)
 
                 val inventoryList = inventory.values.flatten()
                 val suggestedItems = allSuggestedIds.mapNotNull { id ->

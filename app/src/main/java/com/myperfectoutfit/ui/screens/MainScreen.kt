@@ -62,6 +62,8 @@ fun MainScreen(
     var showMenu by remember { mutableStateOf(false) }
     
     var tempBackupFile by remember { mutableStateOf<File?>(null) }
+    var backupLoadingTitle by remember { mutableStateOf<String?>(null) }
+    var backupLoadingMessage by remember { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -79,18 +81,25 @@ fun MainScreen(
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri: Uri? ->
-        uri?.let { targetUri ->
-            tempBackupFile?.let { file ->
+        if (uri != null) {
+            val file = tempBackupFile
+            if (file != null) {
+                backupLoadingTitle = context.getString(R.string.backup_saving_title)
+                backupLoadingMessage = context.getString(R.string.backup_saving_message)
                 scope.launch {
                     try {
-                        context.contentResolver.openOutputStream(targetUri)?.use { output ->
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
                             file.inputStream().use { input ->
                                 input.copyTo(output)
                             }
                         }
-                        Toast.makeText(context, "Respaldo guardado exitosamente.", Toast.LENGTH_SHORT).show()
+                        backupLoadingTitle = null
+                        backupLoadingMessage = null
+                        Toast.makeText(context, context.getString(R.string.backup_save_success), Toast.LENGTH_SHORT).show()
                     } catch (_: Exception) {
-                        Toast.makeText(context, "Error al guardar el archivo.", Toast.LENGTH_SHORT).show()
+                        backupLoadingTitle = null
+                        backupLoadingMessage = null
+                        Toast.makeText(context, context.getString(R.string.backup_save_error), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -101,20 +110,28 @@ fun MainScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
+            backupLoadingTitle = context.getString(R.string.restore_in_progress_title)
+            backupLoadingMessage = context.getString(R.string.restore_in_progress_message)
             scope.launch {
                 val success = userViewModel.restoreBackupFile(it)
+                backupLoadingTitle = null
+                backupLoadingMessage = null
                 if (success) {
-                    Toast.makeText(context, "Restauración exitosa. Reinicia la app.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.restore_success), Toast.LENGTH_LONG).show()
                 } else {
-                    Toast.makeText(context, "Fallo en la restauración.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.restore_failed), Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
     val onBackup = {
+        backupLoadingTitle = context.getString(R.string.backup_creating_title)
+        backupLoadingMessage = context.getString(R.string.backup_creating_message)
         scope.launch {
             val file = userViewModel.createBackupFile()
+            backupLoadingTitle = null
+            backupLoadingMessage = null
             if (file != null) {
                 val uri = FileProvider.getUriForFile(
                     context,
@@ -128,7 +145,7 @@ fun MainScreen(
                 }
                 context.startActivity(Intent.createChooser(intent, "Compartir Respaldo"))
             } else {
-                Toast.makeText(context, "Error al crear respaldo.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.backup_error), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -172,6 +189,36 @@ fun MainScreen(
             onAddRule = { title, desc -> userViewModel.addStyleRule(title, desc) },
             onToggleRule = { id, active -> userViewModel.toggleStyleRule(id, active) },
             onDeleteRule = { rule -> userViewModel.deleteStyleRule(rule) }
+        )
+    }
+
+    if (backupLoadingTitle != null && backupLoadingMessage != null) {
+        AlertDialog(
+            onDismissRequest = {}, // Bloquea cerrar accidentalmente tocando afuera
+            confirmButton = {},
+            title = {
+                Text(
+                    text = backupLoadingTitle!!,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = backupLoadingMessage!!,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         )
     }
 
@@ -265,8 +312,12 @@ fun MainScreen(
                                     leadingIcon = { Icon(Icons.Default.CloudUpload, contentDescription = null) },
                                     onClick = {
                                         showMenu = false
+                                        backupLoadingTitle = context.getString(R.string.backup_creating_title)
+                                        backupLoadingMessage = context.getString(R.string.backup_creating_message)
                                         scope.launch {
                                             val file = userViewModel.createBackupFile()
+                                            backupLoadingTitle = null
+                                            backupLoadingMessage = null
                                             if (file != null) {
                                                 tempBackupFile = file
                                                 createDocumentLauncher.launch("myperfectoutfit_backup_${System.currentTimeMillis()}.zip")

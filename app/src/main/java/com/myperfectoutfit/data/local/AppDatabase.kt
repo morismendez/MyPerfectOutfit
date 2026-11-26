@@ -8,8 +8,41 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.myperfectoutfit.data.local.converters.Converters
-import com.myperfectoutfit.data.local.dao.*
-import com.myperfectoutfit.data.local.entities.*
+import com.myperfectoutfit.data.local.dao.BagDao
+import com.myperfectoutfit.data.local.dao.ChatMessageDao
+import com.myperfectoutfit.data.local.dao.CustomCategoryDao
+import com.myperfectoutfit.data.local.dao.DressDao
+import com.myperfectoutfit.data.local.dao.FragranceDao
+import com.myperfectoutfit.data.local.dao.JacketDao
+import com.myperfectoutfit.data.local.dao.OutfitHistoryDao
+import com.myperfectoutfit.data.local.dao.PantDao
+import com.myperfectoutfit.data.local.dao.PlannedOutfitDao
+import com.myperfectoutfit.data.local.dao.ShirtDao
+import com.myperfectoutfit.data.local.dao.ShoeDao
+import com.myperfectoutfit.data.local.dao.SkirtDao
+import com.myperfectoutfit.data.local.dao.StyleRuleDao
+import com.myperfectoutfit.data.local.dao.SuitcaseDao
+import com.myperfectoutfit.data.local.dao.TieDao
+import com.myperfectoutfit.data.local.dao.UserDao
+import com.myperfectoutfit.data.local.dao.WatchDao
+import com.myperfectoutfit.data.local.entities.BagEntity
+import com.myperfectoutfit.data.local.entities.ChatMessageEntity
+import com.myperfectoutfit.data.local.entities.CustomCategoryEntity
+import com.myperfectoutfit.data.local.entities.CustomGarmentEntity
+import com.myperfectoutfit.data.local.entities.DressEntity
+import com.myperfectoutfit.data.local.entities.FragranceEntity
+import com.myperfectoutfit.data.local.entities.JacketEntity
+import com.myperfectoutfit.data.local.entities.OutfitHistoryEntity
+import com.myperfectoutfit.data.local.entities.PantEntity
+import com.myperfectoutfit.data.local.entities.PlannedOutfitEntity
+import com.myperfectoutfit.data.local.entities.ShirtEntity
+import com.myperfectoutfit.data.local.entities.ShoeEntity
+import com.myperfectoutfit.data.local.entities.SkirtEntity
+import com.myperfectoutfit.data.local.entities.StyleRuleEntity
+import com.myperfectoutfit.data.local.entities.SuitcaseEntity
+import com.myperfectoutfit.data.local.entities.TieEntity
+import com.myperfectoutfit.data.local.entities.UserEntity
+import com.myperfectoutfit.data.local.entities.WatchEntity
 
 @Database(
     entities = [
@@ -63,13 +96,13 @@ abstract class AppDatabase : RoomDatabase() {
 
         // --- MIGRACIONES ROBUSTAS ---
         
-        val MIGRATION_1_2 = object : Migration(1, 2) {
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `outfit_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `userId` INTEGER NOT NULL, `dateString` TEXT NOT NULL, `shirtId` INTEGER, `pantId` INTEGER, `shoeId` INTEGER, `tieId` INTEGER, `watchId` INTEGER, `fragranceId` INTEGER, `summaryText` TEXT NOT NULL)")
             }
         }
 
-        val MIGRATION_2_3 = object : Migration(2, 3) {
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `bags` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `code` TEXT NOT NULL, `brand` TEXT, `color` TEXT NOT NULL, `style` TEXT NOT NULL, `material` TEXT NOT NULL, `size` TEXT NOT NULL, `imageUrl` TEXT NOT NULL, `isAvailable` INTEGER NOT NULL, FOREIGN KEY(`user_id`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `dresses` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `code` TEXT NOT NULL, `brand` TEXT, `color` TEXT NOT NULL, `pattern` TEXT NOT NULL, `length` TEXT NOT NULL, `sleeveStyle` TEXT NOT NULL, `material` TEXT NOT NULL, `imageUrl` TEXT NOT NULL, `laundryState` TEXT NOT NULL, FOREIGN KEY(`user_id`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
@@ -77,20 +110,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATION_3_4 = object : Migration(3, 4) {
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `custom_categories` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `attributeNames` TEXT NOT NULL, `needsLaundry` INTEGER NOT NULL DEFAULT 1, FOREIGN KEY(`user_id`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `custom_garments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `category_id` INTEGER NOT NULL, `user_id` INTEGER NOT NULL, `imageUrl` TEXT NOT NULL, `laundryState` TEXT NOT NULL, `isAvailable` INTEGER NOT NULL, `attributeValues` TEXT NOT NULL, FOREIGN KEY(`category_id`) REFERENCES `custom_categories`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
             }
         }
 
-        val MIGRATION_4_5 = object : Migration(4, 5) {
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `style_rules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `isActive` INTEGER NOT NULL, FOREIGN KEY(`user_id`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
             }
         }
 
-        val MIGRATION_5_11 = object : Migration(5, 11) {
+        val MIGRATION_5_11: Migration = object : Migration(5, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS `shirts` ")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `shirts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `code` TEXT NOT NULL, `brand` TEXT NOT NULL, `subType` TEXT NOT NULL, `primaryColor` TEXT NOT NULL, `secondaryColor` TEXT, `pattern` TEXT NOT NULL, `sleeveLength` TEXT NOT NULL, `necklineStyle` TEXT NOT NULL, `material` TEXT NOT NULL, `formalityLevel` TEXT NOT NULL, `fit` TEXT NOT NULL, `imageUrl` TEXT NOT NULL, `laundryState` TEXT NOT NULL, FOREIGN KEY(`user_id`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
@@ -103,7 +136,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATION_11_12 = object : Migration(11, 12) {
+        val MIGRATION_11_12: Migration = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `outfit_history` ADD COLUMN `jacketId` INTEGER")
                 db.execSQL("ALTER TABLE `outfit_history` ADD COLUMN `bagId` INTEGER")
@@ -113,53 +146,61 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATION_12_13 = object : Migration(12, 13) {
+        val MIGRATION_12_13: Migration = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS `daily_outfits` ")
             }
         }
 
-        val MIGRATION_13_14 = object : Migration(13, 14) {
+        val MIGRATION_13_14: Migration = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `users` ADD COLUMN `categoryDisplayMode` TEXT NOT NULL DEFAULT 'BOTH'")
             }
         }
 
-        val MIGRATION_14_15 = object : Migration(14, 15) {
+        val MIGRATION_14_15: Migration = object : Migration(14, 15) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `planned_outfits` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `dateString` TEXT NOT NULL, `shirtId` INTEGER, `pantId` INTEGER, `shoeId` INTEGER, `tieId` INTEGER, `watchId` INTEGER, `fragranceId` INTEGER, `jacketId` INTEGER, `bagId` INTEGER, `dressId` INTEGER, `skirtId` INTEGER, `customGarmentIds` TEXT, `notes` TEXT, `isConfirmed` INTEGER NOT NULL, FOREIGN KEY(`user_id`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
             }
         }
 
-        val MIGRATION_15_16 = object : Migration(15, 16) {
+        val MIGRATION_15_16: Migration = object : Migration(15, 16) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `suitcases` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `tripName` TEXT NOT NULL, `startDate` TEXT NOT NULL, `endDate` TEXT NOT NULL, `suitcaseType` TEXT NOT NULL, `tripStyle` TEXT NOT NULL, `specialEvents` TEXT NOT NULL, `garmentIds` TEXT NOT NULL, `aiSuggestions` TEXT, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`user_id`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
             }
         }
 
-        val MIGRATION_16_17 = object : Migration(16, 17) {
+        val MIGRATION_16_17: Migration = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `suitcases` ADD COLUMN `missingSuggestions` TEXT")
                 db.execSQL("ALTER TABLE `suitcases` ADD COLUMN `essentials` TEXT")
             }
         }
 
-        val MIGRATION_17_18 = object : Migration(17, 18) {
+        val MIGRATION_17_18: Migration = object : Migration(17, 18) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `suitcases` ADD COLUMN `isCompleted` INTEGER NOT NULL DEFAULT 0")
             }
         }
 
-        val MIGRATION_18_19 = object : Migration(18, 19) {
+        val MIGRATION_18_19: Migration = object : Migration(18, 19) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `chat_messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `text` TEXT NOT NULL, `isUser` INTEGER NOT NULL, `imageUri` TEXT, `timestamp` INTEGER NOT NULL, FOREIGN KEY(`user_id`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
             }
         }
 
-        val MIGRATION_19_20 = object : Migration(19, 20) {
+        val MIGRATION_19_20: Migration = object : Migration(19, 20) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `suggestedGarmentIds` TEXT")
             }
+        }
+
+        val MIGRATION_9_11: Migration = object : Migration(9, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {}
+        }
+
+        val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {}
         }
 
         fun getInstance(context: Context): AppDatabase {
@@ -174,8 +215,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_4_5, MIGRATION_5_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
                     MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
-                    object : Migration(9, 11) { override fun migrate(db: SupportSQLiteDatabase) {} },
-                    object : Migration(10, 11) { override fun migrate(db: SupportSQLiteDatabase) {} }
+                    MIGRATION_9_11, MIGRATION_10_11
                 )
                 .build()
                 INSTANCE = instance

@@ -2,7 +2,23 @@ package com.myperfectoutfit.di
 
 import android.content.Context
 import com.myperfectoutfit.data.local.AppDatabase
-import com.myperfectoutfit.data.local.dao.*
+import com.myperfectoutfit.data.local.dao.BagDao
+import com.myperfectoutfit.data.local.dao.ChatMessageDao
+import com.myperfectoutfit.data.local.dao.CustomCategoryDao
+import com.myperfectoutfit.data.local.dao.DressDao
+import com.myperfectoutfit.data.local.dao.FragranceDao
+import com.myperfectoutfit.data.local.dao.JacketDao
+import com.myperfectoutfit.data.local.dao.OutfitHistoryDao
+import com.myperfectoutfit.data.local.dao.PantDao
+import com.myperfectoutfit.data.local.dao.PlannedOutfitDao
+import com.myperfectoutfit.data.local.dao.ShirtDao
+import com.myperfectoutfit.data.local.dao.ShoeDao
+import com.myperfectoutfit.data.local.dao.SkirtDao
+import com.myperfectoutfit.data.local.dao.StyleRuleDao
+import com.myperfectoutfit.data.local.dao.SuitcaseDao
+import com.myperfectoutfit.data.local.dao.TieDao
+import com.myperfectoutfit.data.local.dao.UserDao
+import com.myperfectoutfit.data.local.dao.WatchDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -63,4 +79,13 @@ object DatabaseModule {
 
     @Provides
     fun provideHistoryDao(db: AppDatabase): OutfitHistoryDao = db.historyDao()
+
+    @Provides
+    fun providePlannedOutfitDao(db: AppDatabase): PlannedOutfitDao = db.plannedOutfitDao()
+
+    @Provides
+    fun provideSuitcaseDao(db: AppDatabase): SuitcaseDao = db.suitcaseDao()
+
+    @Provides
+    fun provideChatMessageDao(db: AppDatabase): ChatMessageDao = db.chatMessageDao()
 }
