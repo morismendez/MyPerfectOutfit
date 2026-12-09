@@ -8,6 +8,12 @@ import com.myperfectoutfit.ui.state.CategoryFilter
 import com.myperfectoutfit.ui.state.WardrobeUiState
 import com.myperfectoutfit.data.remote.AzureOutfitService
 import com.myperfectoutfit.data.repository.SuitcaseRepository
+import com.myperfectoutfit.data.local.dao.BatchImportDao
+import com.myperfectoutfit.data.local.entities.ImportBatchEntity
+import com.myperfectoutfit.data.local.entities.BatchDraftItemEntity
+import com.myperfectoutfit.util.BatchFileCacheManager
+import android.content.Context
+import android.net.Uri
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -19,7 +25,8 @@ import javax.inject.Inject
 class WardrobeViewModel @Inject constructor(
     private val repository: WardrobeRepository,
     private val suitcaseRepository: SuitcaseRepository,
-    private val azureService: AzureOutfitService
+    private val azureService: AzureOutfitService,
+    private val batchImportDao: BatchImportDao
 ) : ViewModel() {
 
     // Filtro seleccionado en la UI
@@ -360,9 +367,53 @@ suspend fun analyzeGarment(
     customAttributes: String? = null
 ): String? {
     return azureService.analyzeGarmentImage(
-        bitmap = bitmap, 
-        categoryName = categoryName, 
+        bitmap = bitmap,
+        categoryName = categoryName,
         customAttributes = customAttributes
     )
+}
+
+fun startBatchImport(context: Context, category: String, uris: List<Uri>) {
+    val userId = uiState.value.user?.id ?: 1L
+    if (uris.isEmpty()) return
+
+    viewModelScope.launch {
+        val batch = ImportBatchEntity(
+            userId = userId,
+            category = category,
+            status = "PROCESSING",
+            totalCount = uris.size,
+            processedCount = 0
+        )
+        val batchId = batchImportDao.insertBatch(batch)
+        val localPaths = BatchFileCacheManager.saveUrisToPrivateCache(context, batchId, uris)
+
+        val drafts = localPaths.map { path ->
+            BatchDraftItemEntity(
+                batchId = batchId,
+                localImagePath = path,
+                analysisJson = null,
+                uncertainFieldsJson = null,
+                doubtNote = null,
+                status = "PENDING"
+            )
+        }
+        batchImportDao.insertDraftItems(drafts)
+
+        val inputData = androidx.work.Data.Builder()
+            .putLong("batchId", batchId)
+            .build()
+
+        val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.myperfectoutfit.workers.BatchAnalysisWorker>()
+            .setInputData(inputData)
+            .build()
+
+        androidx.work.WorkManager.getInstance(context).enqueue(workRequest)
+    }
+}
+
+fun getActiveBatches(): Flow<List<ImportBatchEntity>> {
+    val userId = uiState.value.user?.id ?: 1L
+    return batchImportDao.getBatchesForUser(userId)
 }
 }

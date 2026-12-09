@@ -69,6 +69,12 @@ class BackupManager @Inject constructor(
             // Asegurarse de cerrar la base de datos antes de sobreescribir los archivos
             AppDatabase.closeInstance()
             
+            // Eliminar base de datos actual y sus archivos WAL/SHM para evitar corrupción
+            val dbFile = context.getDatabasePath(dbName)
+            File(dbFile.absolutePath + "-shm").delete()
+            File(dbFile.absolutePath + "-wal").delete()
+            dbFile.delete()
+
             context.contentResolver.openInputStream(uri)?.use { inputStream ->
                 ZipInputStream(BufferedInputStream(inputStream)).use { zis ->
                     var entry: ZipEntry? = zis.nextEntry
@@ -96,6 +102,11 @@ class BackupManager @Inject constructor(
                     }
                 }
             }
+
+            // Asegurarse de limpiar archivos WAL/SHM restaurados si estuvieran desactualizados
+            File(dbFile.absolutePath + "-shm").delete()
+            File(dbFile.absolutePath + "-wal").delete()
+
             true
         } catch (e: Exception) {
             e.printStackTrace()

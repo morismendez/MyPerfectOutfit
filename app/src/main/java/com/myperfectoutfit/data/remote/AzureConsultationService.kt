@@ -5,11 +5,17 @@ import android.util.Base64
 import android.util.Log
 import com.google.firebase.functions.ktx.functions
 import com.google.firebase.ktx.Firebase
+import com.google.gson.Gson
 import com.myperfectoutfit.data.local.dao.HistoryWithDetails
 import com.myperfectoutfit.data.local.dao.PlannedOutfitWithDetails
 import com.myperfectoutfit.data.local.entities.*
 import com.myperfectoutfit.data.local.enums.LaundryState
+import com.myperfectoutfit.ui.viewmodel.ChatSessionContext
+import com.myperfectoutfit.ui.viewmodel.ConsultationRouterPlan
+import com.myperfectoutfit.ui.viewmodel.DataRequirement
+import com.myperfectoutfit.ui.viewmodel.FilterCriteria
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.util.*
 import javax.inject.Inject
@@ -19,33 +25,34 @@ import javax.inject.Singleton
 class AzureConsultationService @Inject constructor() {
 
     private val functions = Firebase.functions("us-central1")
+    private val gson = Gson()
 
-    suspend fun getStyleAdvice(
+    suspend fun processConsultationPipeline(
         userQuery: String,
         userName: String? = null,
         inventory: Map<String, List<Any>>,
         styleRules: List<StyleRuleEntity>,
-        chatHistory: List<Pair<String, Boolean>>, // String = text, Boolean = isUser
+        chatHistory: List<Pair<String, Boolean>>,
         usageHistory: List<HistoryWithDetails> = emptyList(),
         futurePlanning: List<PlannedOutfitWithDetails> = emptyList(),
         activeSuitcases: List<SuitcaseEntity> = emptyList(),
-        imageBitmap: Bitmap? = null
+        imageBitmap: Bitmap? = null,
+        sessionContext: ChatSessionContext,
+        onStatusUpdate: (String) -> Unit
     ): String {
         val deviceLocale = Locale.getDefault()
         val languageName = deviceLocale.displayLanguage
 
-        // 1. Obtener descripción visual PRIORITARIA si hay imagen con Guardrail de Visión
+        // 0. Análisis visual prioritario si hay imagen
         val visualDescription = if (imageBitmap != null) {
             try {
+                onStatusUpdate("Analizando imagen adjunta...")
                 val analysisData = mapOf(
                     "systemInstruction" to """
                         Eres un analista visual de moda y vestimenta.
-                        
                         REGLA DE EVALUACIÓN OBLIGATORIA:
-                        1. Revisa detenidamente la imagen. Si la imagen NO muestra ropa, calzado, prendas, accesorios de moda o una persona vistiendo outfit (por ejemplo: muestra problemas matemáticos, tareas escolares, textos, facturas, documentos, vehículos, animales u objetos sin relación a la moda), DEBES RESPONDER ÚNICAMENTE CON EL TEXTO EXACTO:
-                           [NON_GARMENT_IMAGE]
-                           
-                        2. Si la imagen SÍ muestra prendas de vestir, calzado o accesorios, describe de forma técnica y breve: tipo de prenda, color exacto, patrón y nivel de formalidad.
+                        1. Si la imagen NO muestra ropa, calzado, prendas o accesorios de moda, RESPONDE ÚNICAMENTE: [NON_GARMENT_IMAGE]
+                        2. Si SÍ muestra prendas, describe técnicamente: tipo, color exacto, patrón y formalidad.
                     """.trimIndent(),
                     "userPrompt" to "Evalúa y describe esta imagen.",
                     "image" to "data:image/jpeg;base64,${bitmapToBase64(imageBitmap)}"
@@ -59,46 +66,109 @@ class AzureConsultationService @Inject constructor() {
         } else null
 
         if (visualDescription == "[NON_GARMENT_IMAGE]") {
-            return if (Locale.getDefault().language == "es") 
+            return if (Locale.getDefault().language == "es")
                 "La imagen adjunta no parece contener prendas de vestir, calzado o accesorios de moda. Por favor adjunta una foto de tu ropa para poder asesorarte."
-            else 
+            else
                 "The attached image does not appear to contain clothing, footwear, or fashion accessories. Please attach a photo of your clothing so I can assist you."
         }
 
-        // 2. Resumen del inventario LIMPIO de tecnicismos (al menos 30 prendas por categoría)
-        val inventorySummary = StringBuilder()
-        inventory.forEach { (category, items) ->
-            if (items.isNotEmpty()) {
-                inventorySummary.append("- $category: ${items.take(30).joinToString { getBriefDesc(it) }}\n")
+        // --- FASE 1: ROUTER MULTI-TEMA ("Pensando...") ---
+        onStatusUpdate("Analizando tu consulta...")
+        val recentChatText = chatHistory.takeLast(4).joinToString("\n") { (text, isUser) ->
+            if (isUser) "Usuario: $text" else "Asesor: $text"
+        }
+
+        val routerSystemPrompt = """
+            Eres el motor de enrutamiento de "My Perfect Outfit", una app de gestión de armario y asesoría de estilo.
+            Tu única tarea es analizar el mensaje actual del usuario (junto con el contexto reciente) e identificar:
+            1. Temas involucrados (uno o varios): INVENTORY_QUERY, USAGE_HISTORY, OUTFIT_PAIRING, PURCHASE_EVALUATION, STYLE_ADVICE, OUT_OF_SCOPE.
+            2. Datos específicos del armario u historial necesarios.
+            3. Prendas ancla o referencias implícitas resueltas.
+
+            Responde ÚNICAMENTE con un objeto JSON válido con esta estructura exacta:
+            {
+              "themes": ["TEMA_1"],
+              "is_completely_out_of_scope": false,
+              "active_anchor_items": [],
+              "data_requirements": [
+                {
+                  "source": "wardrobe | history | style_rules",
+                  "category": "camisas | pantalones | zapatos | corbatas | relojes | fragancias | chaquetas | bolsos | vestidos | faldas | todas | null",
+                  "filters": {
+                    "color": "string o null",
+                    "brand_or_query": "string o null",
+                    "laundry_status": "all | available | in_laundry"
+                  }
+                }
+              ],
+              "sub_questions_count": 1
+            }
+        """.trimIndent()
+
+        val routerUserPrompt = "Historial reciente:\n$recentChatText\n\nPregunta actual: $userQuery"
+
+        val routerPlan = try {
+            val routerCallData = mapOf(
+                "systemInstruction" to routerSystemPrompt,
+                "userPrompt" to routerUserPrompt
+            )
+            // Timeout de 6 segundos para el Router
+            val rawJson = withTimeoutOrNull(6000) {
+                functions.getHttpsCallable("getOutfitRecommendation").call(routerCallData).await().data.toString()
+            }
+            if (rawJson != null) {
+                val cleanedJson = rawJson.replace(Regex("""```json\s*|\s*```"""), "").trim()
+                gson.fromJson(cleanedJson, ConsultationRouterPlan::class.java)
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.e("StyleChat", "Error en Router Fase 1: ${e.message}")
+            null
+        } ?: ConsultationRouterPlan(
+            themes = listOf("STYLE_ADVICE"),
+            isCompletelyOutOfScope = false,
+            dataRequirements = listOf(DataRequirement("wardrobe", "todas", null))
+        )
+
+        // Si es completamente fuera de rango
+        if (routerPlan.isCompletelyOutOfScope) {
+            return if (Locale.getDefault().language == "es")
+                "Como tu asesor de estilo personal, me especializo exclusivamente en moda, combinación de prendas y la gestión de tu armario. ¿En qué aspecto de tu vestimenta te gustaría que te ayude hoy?"
+            else
+                "As your personal style advisor, I specialize exclusively in fashion, clothing combination, and wardrobe management. How would you like me to assist you with your wardrobe today?"
+        }
+
+        // Actualizar prendas ancla activas en la sesión
+        sessionContext.updateAnchors(routerPlan.activeAnchorItems)
+
+        // --- FASE 2: CONSTRUCTOR DE CONTEXTO ACUMULATIVO ---
+        onStatusUpdate("Consultando tu armario e historial...")
+
+        routerPlan.dataRequirements.forEach { req ->
+            val source = req.source ?: "wardrobe"
+            val category = req.category?.lowercase() ?: "todas"
+            val filters = req.filters
+
+            val blockKey = "${source}_${category}_${filters?.color ?: ""}_${filters?.laundryStatus ?: ""}"
+
+            // Deduplicación: si ya está cargado en la sesión, omitimos recargar
+            if (!sessionContext.loadedBlocks.containsKey(blockKey)) {
+                val blockContent = when (source) {
+                    "wardrobe" -> buildWardrobeBlock(inventory, category, filters)
+                    "history" -> buildHistoryBlock(usageHistory, futurePlanning, activeSuitcases)
+                    "style_rules" -> buildStyleRulesBlock(styleRules)
+                    else -> buildWardrobeBlock(inventory, "todas", null)
+                }
+                sessionContext.addBlock(blockKey, blockContent)
             }
         }
 
-        // 3. Resumen de Registros (Historial, Planes, Maletas)
-        val logsSummary = StringBuilder("\n--- REGISTROS DE USO Y PLANES ---\n")
-        
-        if (usageHistory.isNotEmpty()) {
-            logsSummary.append("HISTORIAL RECIENTE (Últimos outfits usados):\n")
-            usageHistory.forEach { h ->
-                logsSummary.append("- ${h.history.dateString}: ${getOutfitSummaryText(h)}\n")
-            }
-        }
-        
-        if (futurePlanning.isNotEmpty()) {
-            logsSummary.append("\nCALENDARIO FUTURO (Próximos planes):\n")
-            futurePlanning.forEach { p ->
-                logsSummary.append("- ${p.plannedOutfit.dateString}: ${getPlannedSummaryText(p)}\n")
-            }
-        }
-        
-        if (activeSuitcases.isNotEmpty()) {
-            logsSummary.append("\nVIAJES ACTIVOS/PRÓXIMOS:\n")
-            activeSuitcases.forEach { s ->
-                logsSummary.append("- ${s.tripName} (${s.startDate} al ${s.endDate})\n")
-            }
-        }
+        // --- FASE 3: GENERADOR DE RESPUESTA MULTI-PARTE ---
+        onStatusUpdate("Generando respuesta...")
 
         val userPersonalization = if (!userName.isNullOrBlank()) {
-            "El nombre del usuario es $userName. Dirígete a él de manera personalizada, cálida y distinguida por su nombre cuando sea natural (por ejemplo: '¡Hola $userName!', 'Para esta ocasión, $userName, te sugiero...')."
+            "El nombre del usuario es $userName. Dirígete a él de manera personalizada, cálida y distinguida."
         } else {
             "Dirígete al usuario con cercanía, elegancia y distinción."
         }
@@ -107,103 +177,113 @@ class AzureConsultationService @Inject constructor() {
             Eres un Asesor de Imagen y Estilista Personal de lujo en la app MyPerfectOutfit. Tu lenguaje es natural, elegante, cercano y experto.
             $userPersonalization
             
-            TU MISIÓN: Responder dudas de estilo basándote en el armario del usuario y su ACTIVIDAD (historial y planes). 
+            MISIÓN: Responder a todas las sub-preguntas del usuario en orden claro basándote en el contexto acumulado de sesión.
             
-            REGLAS DE DOMINIO Y ASESORÍA:
-            1. ENFOQUE DE MODA: Tu propósito es asesorar sobre moda, combinación de prendas, calzado, accesorios, perfumes, etiqueta de vestir y gestión del armario del usuario. Si el usuario realiza una pregunta ajena a la moda, responde amablemente indicando que como estilista personal te especializas en moda y su armario.
-            
-            REGLAS DE ORO DE ESTILO:
-            1. REGISTROS: Tienes acceso al historial de uso y planes. Úsalos para responder preguntas de fechas o planes.
-            2. NATURALIDAD Y PROHIBICIÓN DE IDs EN EL TEXTO: Habla como un estilista real. Está ESTRICTAMENTE PROHIBIDO incluir o escribir códigos ID (como SHIRT_1, SHOE_2) dentro de los párrafos o listas de tu mensaje. La explicación narrativa debe ser 100% fluida y humana utilizando solo nombres reales, marcas y colores.
-            3. DISPONIBILIDAD: Si algo está en lavandería, menciónalo con tacto.
+            REGLAS DE ORO:
+            1. MULTI-PARTE: Si el usuario hizo varias preguntas, respóndelas todas en orden sin omitir ninguna.
+            2. PROHIBICIÓN DE IDs EN EL TEXTO: Está ESTRICTAMENTE PROHIBIDO incluir códigos ID (como SHIRT_1) en los párrafos. Usa solo nombres reales, marcas y colores.
+            3. LAVANDERÍA: Si algo está en lavandería, menciónalo con tacto.
             4. IDIOMA: Responde SIEMPRE en $languageName sofisticado.
             
-            ESTRUCTURA VISUAL Y FORMATO DE RESPUESTA:
-            1. ESTRUCTURA ELEGANTE Y ESPACIADA (OBLIGATORIA):
-               - Escribe con estructura impecable: párrafos bien delimitados y separados por una línea en blanco (doble salto de línea).
-               - Si comienzas con un saludo, colócalo en su propia línea inicial.
-               - Utiliza títulos o subtítulos claros en negrita para organizar la información (por ejemplo: **Resumen de tu calzado 👞**, **Recomendación para hoy:**, **Opciones destacadas:**).
-               - CUANDO ENUMERES O LISTES PRENDAS, PERFUMES O CONSEJOS: Pon CADA elemento en una línea independiente iniciando con una viñeta con punto (• ). Está TERMINANTEMENTE PROHIBIDO poner viñetas continuas en una misma línea o párrafo corrido.
-               - Ejemplo exacto de cómo debes formatear listas:
-                 ¡Hola Moris!
-
-                 **Resumen de tu calzado 👞**
-                 Tienes en tu armario un total de **7 pares de zapatos**:
-
-                 • **Kenneth Cole New York**: café oscuro
-                 • **Hush Puppies**: negro
-                 • **Paul Smith**: color tan (Ernest)
-
-                 Si deseas, puedo ayudarte a elegir el par ideal según tu plan de hoy. ¿Te gustaría armar una combinación?
-            2. REGLA ESTRICTA DE IMÁGENES / MOSTRAR PRENDAS DEL ARMARIO:
-               - En respuestas normales de asesoría, consultas o combinaciones, NO incluyas imágenes ni el tag SUGGESTED_IDS. El usuario solo desea leer tus recomendaciones y descripciones.
-               - ÚNICA EXCEPCIÓN: Si y solo si el usuario en su mensaje te pide de forma EXPLÍCITA ver la prenda, ver fotos o una referencia visual (por ejemplo: "muéstrame la camisa", "quiero verla", "enséñame fotos", "déjame ver las opciones", "muéstrame qué ponerme"), entonces y solo entonces incluye al final de todo tu mensaje, en una línea nueva e independiente:
-                 SUGGESTED_IDS: SHIRT_1, SHOE_2...
-                 (Usa los IDs exactos del inventario para las prendas específicas solicitadas).
-               - Si el usuario NO pidió verlas expresamente, NUNCA agregues la línea SUGGESTED_IDS.
+            FORMATO VISUAL:
+            - Escribe con párrafos bien delimitados separados por doble salto de línea.
+            - Usa negritas para títulos o elementos destacados.
+            - Listas de prendas obligatoriamente con viñeta (• ).
+            - Solo incluye la línea final SUGGESTED_IDS: ID_1, ID_2 si y solo si el usuario te pidió EXPLÍCITAMENTE ver prendas o fotos.
         """.trimIndent()
 
-        val enrichedUserPrompt = if (visualDescription != null) {
-            "EL USUARIO TE MUESTRA: $visualDescription\n\nPREGUNTA: $userQuery"
-        } else {
-            "PREGUNTA: $userQuery"
+        val accumulatedContext = sessionContext.getSerializedContext()
+        val chatTurnHistory = chatHistory.takeLast(6).joinToString("\n") { (text, isUser) ->
+            if (isUser) "Tú: $text" else "Asesor: $text"
         }
 
-        val formattedChatHistory = if (chatHistory.isNotEmpty()) {
-            val recentTurns = chatHistory.takeLast(4).joinToString("\n") { (text, isUser) ->
-                if (isUser) {
-                    "- Usuario preguntó: ${text.take(200).trim()}"
-                } else {
-                    // Para el asesor, omitimos viñetas de inventario repetitivas para evitar bloat y falsos positivos
-                    val cleanText = text.split("SUGGESTED_IDS:")[0].trim()
-                    val linesWithoutBullets = cleanText.lines()
-                        .filter { !it.trim().startsWith("•") && !it.trim().startsWith("-") }
-                        .joinToString(" ")
-                        .replace(Regex("""\s+"""), " ")
-                        .trim()
-                    val truncated = if (linesWithoutBullets.length > 200) linesWithoutBullets.take(200) + "..." else linesWithoutBullets
-                    "- Asesor respondió: $truncated"
-                }
+        val enrichedUserPrompt = buildString {
+            append(accumulatedContext)
+            append("\n\n")
+            if (chatTurnHistory.isNotBlank()) {
+                append("Historial reciente de chat:\n$chatTurnHistory\n\n")
             }
-            "\n--- CONVERSACIÓN RECIENTE ---\n$recentTurns\n"
-        } else ""
+            if (visualDescription != null) {
+                append("EL USUARIO MUESTRA ESTA IMAGEN:\n$visualDescription\n\n")
+            }
+            append("PREGUNTA ACTUAL: $userQuery")
+        }
 
-        val finalPrompt = """
-            $enrichedUserPrompt
-            
-            --- TU CONTEXTO DEL ARMARIO Y ACTIVIDAD ---
-            $inventorySummary
-            $logsSummary
-            ${if (styleRules.isNotEmpty()) "REGLAS DE ESTILO: " + styleRules.joinToString { it.description } else ""}
-            $formattedChatHistory
-        """.trimIndent()
-
-        val data = mapOf(
+        val generatorCallData = mapOf(
             "systemInstruction" to systemInstruction,
-            "userPrompt" to finalPrompt
+            "userPrompt" to enrichedUserPrompt
         )
 
-        return try {
-            val result = functions
-                .getHttpsCallable("getOutfitRecommendation")
-                .call(data)
-                .await()
-            
-            result.data as String
+        val finalResponse = try {
+            val response = functions.getHttpsCallable("getOutfitRecommendation").call(generatorCallData).await()
+            response.data.toString().trim()
         } catch (e: Exception) {
-            Log.e("AzureConsultationService", "Error en getStyleAdvice: ${e.message}", e)
-            if (e.message?.contains("content management policy", ignoreCase = true) == true) {
-                if (Locale.getDefault().language == "es")
-                    "Tu consulta o las prendas mencionadas activaron las políticas de seguridad de la IA. Por favor intenta reformular tu pregunta con otras palabras."
-                else
-                    "Your request triggered the AI content safety policy. Please try rephrasing your question."
-            } else {
-                if (Locale.getDefault().language == "es")
-                    "Lo siento, he tenido un problema al analizar tu estilo. ¿Podrías intentarlo de nuevo?"
-                else
-                    "Sorry, I had a problem analyzing your style. Could you please try again?"
+            Log.e("StyleChat", "Error en Generador Fase 3: ${e.message}")
+            if (Locale.getDefault().language == "es")
+                "Lo siento, he tenido un problema al procesar tu consulta con la IA. ¿Podrías intentarlo de nuevo?"
+            else
+                "Sorry, I had a problem processing your query with AI. Could you please try again?"
+        }
+
+        return finalResponse
+    }
+
+    private fun buildWardrobeBlock(inventory: Map<String, List<Any>>, category: String, filters: FilterCriteria?): String {
+        val sb = StringBuilder("INVENTARIO DE ARMARIO:\n")
+        inventory.forEach { (cat, items) ->
+            if (category == "todas" || cat.lowercase().contains(category)) {
+                val filtered = items.filter { item ->
+                    val desc = getBriefDesc(item).lowercase()
+                    val matchesColor = filters?.color.isNullOrBlank() || desc.contains(filters.color.lowercase())
+                    val matchesBrand = filters?.brandOrQuery.isNullOrBlank() || desc.contains(filters.brandOrQuery.lowercase())
+                    val matchesLaundry = when (filters?.laundryStatus) {
+                        "available" -> !desc.contains("lavandería") && !desc.contains("no disponible")
+                        "in_laundry" -> desc.contains("lavandería")
+                        else -> true
+                    }
+                    matchesColor && matchesBrand && matchesLaundry
+                }
+                if (filtered.isNotEmpty()) {
+                    sb.append("- $cat: ${filtered.take(20).joinToString { getBriefDesc(it) }}\n")
+                }
             }
         }
+        return sb.toString()
+    }
+
+    private fun buildHistoryBlock(
+        usageHistory: List<HistoryWithDetails>,
+        futurePlanning: List<PlannedOutfitWithDetails>,
+        activeSuitcases: List<SuitcaseEntity>
+    ): String {
+        val sb = StringBuilder("REGISTROS Y PLANES:\n")
+        if (usageHistory.isNotEmpty()) {
+            sb.append("Historial reciente:\n")
+            usageHistory.take(5).forEach { h ->
+                sb.append("- ${h.history.dateString}: ${getOutfitSummaryText(h)}\n")
+            }
+        }
+        if (futurePlanning.isNotEmpty()) {
+            sb.append("Planes futuros:\n")
+            futurePlanning.take(5).forEach { p ->
+                sb.append("- ${p.plannedOutfit.dateString}: ${getPlannedSummaryText(p)}\n")
+            }
+        }
+        if (activeSuitcases.isNotEmpty()) {
+            sb.append("Viajes activos:\n")
+            activeSuitcases.forEach { s ->
+                sb.append("- ${s.tripName} (${s.startDate} al ${s.endDate})\n")
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun buildStyleRulesBlock(styleRules: List<StyleRuleEntity>): String {
+        val sb = StringBuilder("REGLAS DE ESTILO DEL USUARIO:\n")
+        styleRules.filter { it.isActive }.forEach { rule ->
+            sb.append("- ${rule.title}: ${rule.description}\n")
+        }
+        return sb.toString()
     }
 
     private fun sanitizeColor(color: String?): String {

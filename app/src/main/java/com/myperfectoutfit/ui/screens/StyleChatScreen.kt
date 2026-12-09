@@ -202,7 +202,7 @@ fun StyleChatScreen(
                 
                 if (uiState.isLoading) {
                     item {
-                        TypingIndicator()
+                        TypingIndicator(status = uiState.loadingStatus)
                     }
                 }
             }
@@ -482,21 +482,21 @@ fun SuggestedItemCard(item: SuitcaseItem, contentColor: Color) {
 fun labelExtraSmall() = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
 
 @Composable
-fun TypingIndicator() {
+fun TypingIndicator(status: String = "") {
     Row(
         modifier = Modifier.padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(16.dp),
+            strokeWidth = 2.dp
+        )
         Text(
-            stringResource(R.string.ai_typing_indicator),
+            text = status.ifBlank { stringResource(R.string.ai_typing_indicator) },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
-        )
-        LinearProgressIndicator(
-            modifier = Modifier.width(40.dp).height(2.dp),
-            color = MaterialTheme.colorScheme.primary
+            fontWeight = FontWeight.Medium
         )
     }
 }

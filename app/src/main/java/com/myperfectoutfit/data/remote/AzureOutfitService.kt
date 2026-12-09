@@ -6,6 +6,8 @@ import android.util.Log
 import com.google.firebase.functions.ktx.functions
 import com.google.firebase.ktx.Firebase
 import com.google.firebase.functions.FirebaseFunctionsException
+import com.google.gson.Gson
+import com.google.gson.JsonObject
 import com.myperfectoutfit.data.local.entities.*
 import kotlinx.coroutines.tasks.await
 import java.io.ByteArrayOutputStream
@@ -199,6 +201,82 @@ class AzureOutfitService @Inject constructor() {
     }
 
     private data class ExpertContext(val expertType: String, val instructions: String)
+
+data class GarmentAnalysisResult(
+    val fieldsMap: Map<String, String>,
+    val uncertainFields: List<String>,
+    val doubtNote: String?
+)
+
+suspend fun analyzeGarmentStructured(
+    bitmap: Bitmap,
+    categoryName: String? = null,
+    customAttributes: String? = null
+): GarmentAnalysisResult? {
+    val base64Image = bitmapToBase64(bitmap)
+    val deviceLocale = Locale.getDefault()
+    val languageName = deviceLocale.displayLanguage
+    
+    val fields = getFieldsForCategory(categoryName) ?: customAttributes ?: "subType, brand, color, material, pattern"
+    val expertContext = getExpertInstructions(categoryName, fields)
+
+    val systemInstruction = """
+        Eres un ${expertContext.expertType}.
+        ${expertContext.instructions}
+        
+        INSTRUCCIONES DE ANÁLISIS Y CERTEZA:
+        1. IGNORA EL FONDO: Solo analiza la prenda o artículo principal correspondiente a "${categoryName ?: "Moda"}".
+        2. OBJETIVIDAD Y DUDAS: Si un atributo no es visible con claridad o es ambiguo por iluminación, sombra, ángulo o etiqueta borrosa (ej. azul marino vs. negro, micro-estampado vs. liso), asigna un valor estándar y añade el nombre exacto del campo al array `uncertain_fields`, explicando brevemente la duda en `doubt_note`.
+        3. FORMATO OBLIGATORIO: Devuelve ÚNICAMENTE un objeto JSON válido con esta estructura exacta:
+        {
+          "category": "${categoryName ?: "Prenda"}",
+          "fields": {
+            // ... los campos solicitados ($fields) con sus valores extraídos ...
+          },
+          "uncertain_fields": ["nombre_del_campo_dudoso"],
+          "doubt_note": "Explicación breve o null si todo es claro."
+        }
+        4. IDIOMA: Responde en $languageName.
+    """.trimIndent()
+
+    val userPromptText = "Analiza detenidamente la imagen adjunta y extrae los campos: $fields."
+
+    val data = mapOf(
+        "systemInstruction" to systemInstruction,
+        "userPrompt" to userPromptText,
+        "image" to "data:image/jpeg;base64,$base64Image"
+    )
+
+    return try {
+        val result = functions.getHttpsCallable("analyzeGarment").call(data).await()
+        val response = result.data.toString().trim()
+        val cleaned = response.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        
+        val gson = Gson()
+        val jsonObj = gson.fromJson(cleaned, JsonObject::class.java)
+        
+        val fieldsMap = mutableMapOf<String, String>()
+        val fieldsObj = jsonObj.getAsJsonObject("fields")
+        fieldsObj?.entrySet()?.forEach { entry ->
+            fieldsMap[entry.key] = if (entry.value.isJsonNull) "" else entry.value.asString
+        }
+
+        val uncertainFields = mutableListOf<String>()
+        val uncertainArr = jsonObj.getAsJsonArray("uncertain_fields")
+        uncertainArr?.forEach { el ->
+            if (el.isJsonPrimitive) uncertainFields.add(el.asString)
+        }
+
+        val doubtNote = if (jsonObj.has("doubt_note") && !jsonObj.get("doubt_note").isJsonNull) {
+            jsonObj.get("doubt_note").asString
+        } else null
+
+        GarmentAnalysisResult(fieldsMap, uncertainFields, doubtNote)
+    } catch (e: Exception) {
+        Log.e("AzureOutfitService", "Error en analyzeGarmentStructured: ${e.message}", e)
+        null
+    }
+}
 
     private fun getExpertInstructions(category: String?, fields: String): ExpertContext {
         val normalized = category?.lowercase()?.trim() ?: ""

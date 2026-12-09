@@ -19,6 +19,7 @@ import com.myperfectoutfit.data.local.dao.SuitcaseDao
 import com.myperfectoutfit.data.local.dao.TieDao
 import com.myperfectoutfit.data.local.dao.UserDao
 import com.myperfectoutfit.data.local.dao.WatchDao
+import com.myperfectoutfit.data.local.dao.BatchImportDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -88,4 +89,7 @@ object DatabaseModule {
 
     @Provides
     fun provideChatMessageDao(db: AppDatabase): ChatMessageDao = db.chatMessageDao()
+
+    @Provides
+    fun provideBatchImportDao(db: AppDatabase): BatchImportDao = db.batchImportDao()
 }

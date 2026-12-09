@@ -7,6 +7,8 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -55,6 +57,10 @@ fun WardrobeScreen(
     viewModel: WardrobeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val activeBatches by viewModel.getActiveBatches().collectAsState(initial = emptyList())
+    var reviewingBatchId by remember { mutableStateOf<Long?>(null) }
+
     var showAddDialog by remember { mutableStateOf(false) }
     var itemToEdit by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var showDeleteConfirm by remember { mutableStateOf<Any?>(null) }
@@ -62,11 +68,56 @@ fun WardrobeScreen(
     var showCustomCategoryDialog by remember { mutableStateOf(false) }
     var fullImageToView by remember { mutableStateOf<String?>(null) }
 
+    val batchGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 15)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val categoryName = when (uiState.selectedCategory) {
+                CategoryFilter.SHIRTS -> "Camisas"
+                CategoryFilter.PANTS -> "Pantalones"
+                CategoryFilter.SHOES -> "Calzado"
+                CategoryFilter.JACKETS -> "Chaquetas"
+                CategoryFilter.TIES -> "Corbatas"
+                CategoryFilter.WATCHES -> "Relojes"
+                CategoryFilter.FRAGRANCES -> "Fragancias"
+                CategoryFilter.BAGS -> "Bolsos"
+                CategoryFilter.DRESSES -> "Vestidos"
+                CategoryFilter.SKIRTS -> "Faldas"
+                else -> "Prendas"
+            }
+            viewModel.startBatchImport(context, categoryName, uris)
+        }
+    }
+
+    if (reviewingBatchId != null) {
+        BatchReviewScreen(
+            onBack = { reviewingBatchId = null }
+        )
+        return
+    }
+
     Scaffold(
         floatingActionButton = {
             if (uiState.selectedCategory != CategoryFilter.ALL || uiState.selectedCustomCategoryId != null) {
-                FloatingActionButton(onClick = { showAddDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Añadir Prenda")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FloatingActionButton(
+                        onClick = {
+                            batchGalleryLauncher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Icon(Icons.Default.Upload, contentDescription = "Importar Lote")
+                    }
+                    FloatingActionButton(onClick = { showAddDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = "Añadir Prenda")
+                    }
                 }
             }
         }
@@ -83,6 +134,46 @@ fun WardrobeScreen(
                 onAddCustom = { showCustomCategoryDialog = true },
                 onDeleteCustom = { categoryToDelete = it }
             )
+
+            // Banner de lotes activos
+            if (activeBatches.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    activeBatches.forEach { batch ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Lote de ${batch.category} (${batch.processedCount}/${batch.totalCount})",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Estado: ${batch.status}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                if (batch.status == "COMPLETED" || batch.status == "PARTIAL_ERROR") {
+                                    Button(onClick = { reviewingBatchId = batch.batchId }) {
+                                        Text("Revisar")
+                                    }
+                                } else {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             if (uiState.isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

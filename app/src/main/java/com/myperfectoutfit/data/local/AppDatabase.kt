@@ -25,12 +25,15 @@ import com.myperfectoutfit.data.local.dao.SuitcaseDao
 import com.myperfectoutfit.data.local.dao.TieDao
 import com.myperfectoutfit.data.local.dao.UserDao
 import com.myperfectoutfit.data.local.dao.WatchDao
+import com.myperfectoutfit.data.local.dao.BatchImportDao
 import com.myperfectoutfit.data.local.entities.BagEntity
 import com.myperfectoutfit.data.local.entities.ChatMessageEntity
 import com.myperfectoutfit.data.local.entities.CustomCategoryEntity
 import com.myperfectoutfit.data.local.entities.CustomGarmentEntity
 import com.myperfectoutfit.data.local.entities.DressEntity
 import com.myperfectoutfit.data.local.entities.FragranceEntity
+import com.myperfectoutfit.data.local.entities.ImportBatchEntity
+import com.myperfectoutfit.data.local.entities.BatchDraftItemEntity
 import com.myperfectoutfit.data.local.entities.JacketEntity
 import com.myperfectoutfit.data.local.entities.OutfitHistoryEntity
 import com.myperfectoutfit.data.local.entities.PantEntity
@@ -63,9 +66,11 @@ import com.myperfectoutfit.data.local.entities.WatchEntity
         StyleRuleEntity::class,
         PlannedOutfitEntity::class,
         SuitcaseEntity::class,
-        ChatMessageEntity::class
+        ChatMessageEntity::class,
+        ImportBatchEntity::class,
+        BatchDraftItemEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -89,6 +94,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun plannedOutfitDao(): PlannedOutfitDao
     abstract fun suitcaseDao(): SuitcaseDao
     abstract fun chatMessageDao(): ChatMessageDao
+    abstract fun batchImportDao(): BatchImportDao
 
     companion object {
         @Volatile
@@ -195,6 +201,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_20_21: Migration = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `import_batches` (`batchId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `userId` INTEGER NOT NULL, `category` TEXT NOT NULL, `status` TEXT NOT NULL, `totalCount` INTEGER NOT NULL, `processedCount` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `batch_draft_items` (`draftId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `batchId` INTEGER NOT NULL, `localImagePath` TEXT NOT NULL, `analysisJson` TEXT, `uncertainFieldsJson` TEXT, `doubtNote` TEXT, `status` TEXT NOT NULL)")
+            }
+        }
+
         val MIGRATION_9_11: Migration = object : Migration(9, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {}
         }
@@ -214,7 +227,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, 
                     MIGRATION_4_5, MIGRATION_5_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
-                    MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
+                    MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
                     MIGRATION_9_11, MIGRATION_10_11
                 )
                 .build()

@@ -26,6 +26,7 @@ data class StyleChatUiState(
     val userName: String = "",
     val messages: List<ChatMessage> = emptyList(),
     val isLoading: Boolean = false,
+    val loadingStatus: String = "",
     val errorMessage: String? = null
 )
 
@@ -37,6 +38,7 @@ class StyleChatViewModel @Inject constructor(
     private val azureService: AzureConsultationService
 ) : ViewModel() {
 
+    private val sessionContext = ChatSessionContext()
     private val _uiState = MutableStateFlow(StyleChatUiState())
     val uiState: StateFlow<StyleChatUiState> = _uiState.asStateFlow()
 
@@ -53,7 +55,6 @@ class StyleChatViewModel @Inject constructor(
 
     private fun loadHistory(userId: Long, userName: String = "") {
         viewModelScope.launch {
-            // Necesitamos el inventario para re-vincular las fotos en el historial
             val allGarmentsFlow = combine(
                 repository.getAllShirts(userId), repository.getAllPants(userId),
                 repository.getAllShoes(userId), repository.getAllJackets(userId),
@@ -92,18 +93,12 @@ class StyleChatViewModel @Inject constructor(
 
     private fun cleanDisplayText(rawText: String): String {
         return rawText
-            // Remover cualquier ID remanente como (SHIRT_1)
             .replace(Regex("""\(?\b(SHIRT|PANT|SHOE|TIE|WATCH|FRAGRANCE|JACKET|BAG|DRESS|SKIRT|CUSTOM)_\d+\)?""", RegexOption.IGNORE_CASE), "")
-            // Asegurar que cada viñeta '•' que esté precedida de texto tenga su salto de línea
             .replace(Regex("""(?<!\n)[ \t]*•[ \t]*"""), "\n• ")
-            // Limpiar espacios indebidos antes de signos de puntuación (ej: "Moris !" -> "Moris!")
             .replace(Regex("""[ \t]+([,.;:!?])"""), "$1")
-            // Reemplazar múltiples espacios horizontales en la misma línea por uno solo (preserva \n)
             .replace(Regex("""[^\S\r\n]+"""), " ")
-            // Eliminar espacios al inicio o final de cada línea
             .lines()
             .joinToString("\n") { it.trim() }
-            // Normalizar a máximo dos saltos de línea consecutivos
             .replace(Regex("""\n{3,}"""), "\n\n")
             .trim()
     }
@@ -164,9 +159,8 @@ class StyleChatViewModel @Inject constructor(
             imageUri = imageUri
         )
         
-        _uiState.update { it.copy(isLoading = true) }
+        _uiState.update { it.copy(isLoading = true, loadingStatus = "Analizando tu consulta...") }
         
-        // Guardar mensaje del usuario en DB
         viewModelScope.launch {
             repository.saveChatMessage(
                 ChatMessageEntity(
@@ -181,7 +175,6 @@ class StyleChatViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                // 1. Recopilar inventario COMPLETO con timeout para evitar suspensión indefinida
                 val inventory = kotlinx.coroutines.withTimeoutOrNull(2500) {
                     combine(
                         repository.getAllShirts(userId),
@@ -210,7 +203,6 @@ class StyleChatViewModel @Inject constructor(
                     }.first()
                 } ?: emptyMap()
 
-                // 2. Obtener historial reciente, planes futuros y maletas
                 val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
                 val nextWeek = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 7) }
                 val nextWeekStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(nextWeek.time)
@@ -219,14 +211,11 @@ class StyleChatViewModel @Inject constructor(
                 val planning = kotlinx.coroutines.withTimeoutOrNull(1500) { planningRepository.getPlannedOutfitsInRange(userId, today, nextWeekStr).first() } ?: emptyList()
                 val suitcases = kotlinx.coroutines.withTimeoutOrNull(1500) { suitcaseRepository.getAllSuitcases(userId).first() }?.filter { !it.isCompleted } ?: emptyList()
 
-                // 3. Obtener reglas de estilo
                 val rules = repository.getActiveStyleRules(userId).firstOrNull() ?: emptyList()
-
-                // 4. Preparar historial de chat (últimos 6 mensajes)
                 val chatHistory = _uiState.value.messages.takeLast(6).map { it.text to it.isUser }
 
-                // 5. Consultar a la IA
-                val responseRaw = azureService.getStyleAdvice(
+                // Ejecutar Pipeline de 3 Etapas
+                val responseRaw = azureService.processConsultationPipeline(
                     userQuery = text,
                     userName = _uiState.value.userName,
                     inventory = inventory,
@@ -235,10 +224,13 @@ class StyleChatViewModel @Inject constructor(
                     usageHistory = history,
                     futurePlanning = planning,
                     activeSuitcases = suitcases,
-                    imageBitmap = imageBitmap
+                    imageBitmap = imageBitmap,
+                    sessionContext = sessionContext,
+                    onStatusUpdate = { statusMsg ->
+                        _uiState.update { it.copy(loadingStatus = statusMsg) }
+                    }
                 )
                 
-                // Verificar si la respuesta es una falla del sistema o guardrail de imagen
                 val isErrorResponse = responseRaw.startsWith("Lo siento, he tenido un problema al analizar tu estilo", ignoreCase = true) ||
                         responseRaw.startsWith("La imagen adjunta no parece contener", ignoreCase = true) ||
                         responseRaw.startsWith("The attached image does not appear", ignoreCase = true) ||
@@ -250,13 +242,13 @@ class StyleChatViewModel @Inject constructor(
                     _uiState.update { 
                         it.copy(
                             isLoading = false,
+                            loadingStatus = "",
                             errorMessage = responseRaw
                         ) 
                     }
                     return@launch
                 }
 
-                // Parsear sugerencias (solo si la IA emitió SUGGESTED_IDS: porque el usuario pidió ver prendas)
                 val parts = responseRaw.split("SUGGESTED_IDS:")
                 val responseCleanText = parts[0].trim()
                 
@@ -265,8 +257,6 @@ class StyleChatViewModel @Inject constructor(
                 } else emptyList()
 
                 val allSuggestedIds = suggestedIdsFromTag.distinct()
-
-                // Limpiar del texto visible y formatear párrafos y viñetas
                 val finalDisplayText = cleanDisplayText(responseCleanText)
 
                 val inventoryList = inventory.values.flatten()
@@ -280,7 +270,6 @@ class StyleChatViewModel @Inject constructor(
                     suggestedItems = suggestedItems
                 )
 
-                // Guardar respuesta de la IA en DB
                 repository.saveChatMessage(
                     ChatMessageEntity(
                         userId = userId,
@@ -291,13 +280,14 @@ class StyleChatViewModel @Inject constructor(
                     )
                 )
 
-                _uiState.update { it.copy(isLoading = false) }
+                _uiState.update { it.copy(isLoading = false, loadingStatus = "") }
             } catch (e: Exception) {
                 android.util.Log.e("StyleChat", "Error consulting AI: ${e.message}")
                 _uiState.update { 
                     it.copy(
                         isLoading = false,
-                        errorMessage = if (java.util.Locale.getDefault().language == "es") 
+                        loadingStatus = "",
+                        errorMessage = if (java.util.Locale.getDefault().language == "es")
                             "Ocurrió un error al procesar tu consulta."
                         else 
                             "An error occurred while processing your request."
