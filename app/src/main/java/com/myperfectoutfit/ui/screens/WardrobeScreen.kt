@@ -184,7 +184,8 @@ fun WardrobeScreen(
                     uiState = uiState,
                     onPreview = { fullImageToView = it },
                     onEdit = { itemToEdit = it },
-                    onDelete = { showDeleteConfirm = it }
+                    onDelete = { showDeleteConfirm = it },
+                    onUpdateLaundryState = { item, state -> viewModel.updateGarmentLaundryState(item, state) }
                 )
             }
         }
@@ -413,7 +414,8 @@ fun WardrobeGrid(
     uiState: WardrobeUiState,
     onPreview: (String) -> Unit,
     onEdit: (Map<String, Any?>) -> Unit,
-    onDelete: (Any) -> Unit
+    onDelete: (Any) -> Unit,
+    onUpdateLaundryState: (Any, LaundryState) -> Unit
 ) {
     val garmentList = when {
         uiState.selectedCustomCategoryId != null -> uiState.customGarments.filter { it.categoryId == uiState.selectedCustomCategoryId }
@@ -477,7 +479,8 @@ fun WardrobeGrid(
                         onPreview(url)
                     },
                     onEdit = { onEdit(itemToMap(item)) },
-                    onDelete = { onDelete(item) }
+                    onDelete = { onDelete(item) },
+                    onUpdateLaundryState = onUpdateLaundryState
                 )
             }
         }
@@ -490,7 +493,8 @@ fun GarmentCard(
     item: Any,
     onClick: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onUpdateLaundryState: (Any, LaundryState) -> Unit
 ) {
     val imageUrl = when(item) {
         is ShirtEntity -> item.imageUrl
@@ -587,6 +591,25 @@ fun GarmentCard(
                         leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                         onClick = { showMenu = false; onEdit() }
                     )
+                    val supportsLaundry = when (item) {
+                        is ShirtEntity, is PantEntity, is JacketEntity, is DressEntity, is SkirtEntity, is TieEntity, is CustomGarmentEntity -> true
+                        else -> false
+                    }
+                    if (supportsLaundry) {
+                        if (isLaundry) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.mark_as_clean)) },
+                                leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = { showMenu = false; onUpdateLaundryState(item, LaundryState.CLEAN) }
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.send_to_laundry)) },
+                                leadingIcon = { Icon(Icons.Default.LocalLaundryService, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = { showMenu = false; onUpdateLaundryState(item, LaundryState.IN_LAUNDRY) }
+                            )
+                        }
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.btn_delete), color = MaterialTheme.colorScheme.error) },
                         leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },

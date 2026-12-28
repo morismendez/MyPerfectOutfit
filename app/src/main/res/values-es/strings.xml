@@ -402,6 +402,7 @@
     <string name="show_less">Ver menos</string>
     <string name="style_explanation_label">Explicación del estilo:</string>
     <string name="mark_as_clean">Marcar como limpia</string>
+    <string name="send_to_laundry">Enviar a lavandería</string>
     <string name="pattern_prefix">Diseño: %1$s</string>
     <string name="type_prefix">Tipo: %1$s</string>
     <string name="style_prefix">Estilo: %1$s</string>

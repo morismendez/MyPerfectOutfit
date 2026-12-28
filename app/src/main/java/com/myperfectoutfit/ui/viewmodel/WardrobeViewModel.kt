@@ -3,6 +3,7 @@ package com.myperfectoutfit.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myperfectoutfit.data.local.entities.*
+import com.myperfectoutfit.data.local.enums.LaundryState
 import com.myperfectoutfit.data.repository.WardrobeRepository
 import com.myperfectoutfit.ui.state.CategoryFilter
 import com.myperfectoutfit.ui.state.WardrobeUiState
@@ -359,6 +360,20 @@ fun deleteDress(dress: DressEntity) {
 
 fun deleteSkirt(skirt: SkirtEntity) {
     viewModelScope.launch { repository.deleteSkirt(skirt) }
+}
+
+fun updateGarmentLaundryState(item: Any, newState: LaundryState) {
+    viewModelScope.launch {
+        when (item) {
+            is ShirtEntity -> repository.updateShirtState(item.id, newState)
+            is PantEntity -> repository.updatePantState(item.id, newState)
+            is JacketEntity -> repository.updateJacketState(item.id, newState)
+            is DressEntity -> repository.updateDressState(item.id, newState)
+            is SkirtEntity -> repository.updateSkirtState(item.id, newState)
+            is TieEntity -> repository.updateTieState(item.id, newState)
+            is CustomGarmentEntity -> repository.updateCustomGarment(item.copy(laundryState = newState))
+        }
+    }
 }
 
 suspend fun analyzeGarment(

@@ -402,6 +402,7 @@
     <string name="show_less">Show less</string>
     <string name="style_explanation_label">Style explanation:</string>
     <string name="mark_as_clean">Mark as clean</string>
+    <string name="send_to_laundry">Send to laundry</string>
     <string name="pattern_prefix">Pattern: %1$s</string>
     <string name="type_prefix">Type: %1$s</string>
     <string name="style_prefix">Style: %1$s</string>
