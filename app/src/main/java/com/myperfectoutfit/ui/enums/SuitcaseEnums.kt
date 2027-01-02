@@ -14,8 +14,8 @@ enum class SuitcaseType(@StringRes val titleRes: Int, val icon: ImageVector) {
 enum class TripStyle(@StringRes val titleRes: Int, val icon: ImageVector) {
     BUSINESS(R.string.style_business, Icons.Default.Work),
     CASUAL(R.string.style_casual, Icons.Default.DirectionsWalk),
-    BEACH(R.string.style_beach, Icons.Default.WbSunny),
-    COLD(R.string.style_cold, Icons.Default.AcUnit)
+    BEACH(R.string.style_beach, Icons.Default.BeachAccess),
+    SPORT_OUTDOOR(R.string.style_sport, Icons.Default.Hiking)
 }
 
 enum class SpecialEvent(@StringRes val titleRes: Int) {

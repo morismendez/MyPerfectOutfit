@@ -54,12 +54,13 @@ import java.io.FileOutputStream
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WardrobeScreen(
+    initialBatchId: Long? = null,
     viewModel: WardrobeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val activeBatches by viewModel.getActiveBatches().collectAsState(initial = emptyList())
-    var reviewingBatchId by remember { mutableStateOf<Long?>(null) }
+    var reviewingBatchId by remember { mutableStateOf<Long?>(initialBatchId) }
 
     var showAddDialog by remember { mutableStateOf(false) }
     var itemToEdit by remember { mutableStateOf<Map<String, Any?>?>(null) }
@@ -69,9 +70,10 @@ fun WardrobeScreen(
     var fullImageToView by remember { mutableStateOf<String?>(null) }
 
     val batchGalleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 15)
+        contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
         if (uris.isNotEmpty()) {
+            val limitedUris = uris.take(15)
             val categoryName = when (uiState.selectedCategory) {
                 CategoryFilter.SHIRTS -> "Camisas"
                 CategoryFilter.PANTS -> "Pantalones"
@@ -85,13 +87,21 @@ fun WardrobeScreen(
                 CategoryFilter.SKIRTS -> "Faldas"
                 else -> "Prendas"
             }
-            viewModel.startBatchImport(context, categoryName, uris)
+            viewModel.startBatchImport(context, categoryName, limitedUris)
         }
     }
 
     if (reviewingBatchId != null) {
+        val batchCategory = activeBatches.find { it.batchId == reviewingBatchId }?.category ?: ""
         BatchReviewScreen(
-            onBack = { reviewingBatchId = null }
+            batchId = reviewingBatchId!!,
+            batchCategoryName = batchCategory,
+            onBack = { catName ->
+                reviewingBatchId = null
+                if (!catName.isNullOrBlank()) {
+                    viewModel.selectCategoryByName(catName)
+                }
+            }
         )
         return
     }
@@ -105,11 +115,7 @@ fun WardrobeScreen(
                 ) {
                     FloatingActionButton(
                         onClick = {
-                            batchGalleryLauncher.launch(
-                                PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly
-                                )
-                            )
+                            batchGalleryLauncher.launch("image/*")
                         },
                         containerColor = MaterialTheme.colorScheme.secondaryContainer
                     ) {
@@ -581,9 +587,27 @@ fun GarmentCard(
             }
 
             var showMenu by remember { mutableStateOf(false) }
-            Box(modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-                IconButton(onClick = { showMenu = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Opciones", tint = Color.White.copy(alpha = 0.8f))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+            ) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.6f),
+                    shape = CircleShape,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Opciones",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     DropdownMenuItem(

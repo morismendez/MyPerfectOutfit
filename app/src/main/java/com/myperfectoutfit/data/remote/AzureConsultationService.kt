@@ -17,6 +17,7 @@ import com.myperfectoutfit.ui.viewmodel.FilterCriteria
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
+import com.myperfectoutfit.data.weather.WeatherForecastResult
 import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -38,7 +39,8 @@ class AzureConsultationService @Inject constructor() {
         activeSuitcases: List<SuitcaseEntity> = emptyList(),
         imageBitmap: Bitmap? = null,
         sessionContext: ChatSessionContext,
-        onStatusUpdate: (String) -> Unit
+        onStatusUpdate: (String) -> Unit,
+        weather: WeatherForecastResult? = null
     ): String {
         val deviceLocale = Locale.getDefault()
         val languageName = deviceLocale.displayLanguage
@@ -173,9 +175,19 @@ class AzureConsultationService @Inject constructor() {
             "Dirígete al usuario con cercanía, elegancia y distinción."
         }
 
+        val weatherContext = if (weather != null && weather.days.isNotEmpty()) {
+            val day = weather.days.first()
+            "\nCONTEXTO METEOROLÓGICO DE HOY EN ${weather.locationLabel.uppercase()}:\n" +
+            "- Temperatura: ${day.tempMinC}°C a ${day.tempMaxC}°C (Sensación: ${day.feelsLikeC ?: day.tempMaxC}°C)\n" +
+            "- Condición: ${day.condition}\n" +
+            "- Probabilidad de lluvia: ${day.rainProbPercent}%\n" +
+            "REGLA DE CLIMA: Ten en cuenta este clima de la ciudad del usuario al sugerir prendas, combinaciones o abrigos/telas adecuadas para hoy."
+        } else ""
+
         val systemInstruction = """
             Eres un Asesor de Imagen y Estilista Personal de lujo en la app MyPerfectOutfit. Tu lenguaje es natural, elegante, cercano y experto.
             $userPersonalization
+            $weatherContext
             
             MISIÓN: Responder a todas las sub-preguntas del usuario en orden claro basándote en el contexto acumulado de sesión.
             

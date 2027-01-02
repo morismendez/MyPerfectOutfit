@@ -3,6 +3,7 @@ package com.myperfectoutfit.data.remote
 import com.google.firebase.functions.ktx.functions
 import com.google.firebase.ktx.Firebase
 import com.myperfectoutfit.data.local.entities.*
+import com.myperfectoutfit.data.weather.WeatherForecastResult
 import kotlinx.coroutines.tasks.await
 import java.util.*
 import javax.inject.Inject
@@ -20,7 +21,8 @@ class AzureSuitcaseService @Inject constructor() {
         tripStyle: String,
         specialEvents: String,
         inventory: Map<String, List<Any>>,
-        userLanguage: String
+        userLanguage: String,
+        weather: WeatherForecastResult? = null
     ): String {
         val systemInstruction = """
             Eres un experto en organización de viajes y estilista personal. Tu tarea es generar una lista de empaque optimizada.
@@ -59,12 +61,23 @@ class AzureSuitcaseService @Inject constructor() {
             }}"
         }.joinToString("\n")
 
+        val weatherPrompt = if (weather != null && weather.days.isNotEmpty()) {
+            val daysSummary = weather.days.joinToString("\n") { d ->
+                "- Fecha: ${d.dateIso} | Mín: ${d.tempMinC}°C | Máx: ${d.tempMaxC}°C | Condición: ${d.condition} | Lluvia: ${d.rainProbPercent}%"
+            }
+            "\nPRONÓSTICO METEOROLÓGICO PARA EL DESTINO (${weather.locationLabel}):\n" +
+            daysSummary + "\n" +
+            "REGLA DE CLIMA OBLIGATORIA: Adapta la selección de prendas, abrigos, impermeables y elementos esenciales según este clima."
+        } else ""
+
         val userPrompt = """
             VIAJE: $tripName
             DURACIÓN: $days días
             TIPO MALETA: $suitcaseType
             ESTILO: $tripStyle
             EVENTOS: $specialEvents
+
+            $weatherPrompt
 
             INVENTARIO DISPONIBLE:
             $inventoryDescription

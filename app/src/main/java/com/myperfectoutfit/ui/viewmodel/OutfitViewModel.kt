@@ -7,6 +7,8 @@ import com.myperfectoutfit.data.remote.AzureOutfitService
 import com.myperfectoutfit.data.repository.SuitcaseRepository
 import com.myperfectoutfit.data.repository.WardrobeRepository
 import com.myperfectoutfit.domain.model.GarmentItem
+import com.myperfectoutfit.data.weather.WeatherRepository
+import com.myperfectoutfit.data.weather.WeatherForecastResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -40,14 +42,18 @@ data class AiOutfitUiState(
     val isOutfitConfirmed: Boolean = false,
     val isTripModeActive: Boolean = false,
     val activeTripName: String? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val dailyWeather: WeatherForecastResult? = null,
+    val includeWeather: Boolean = true,
+    val isWeatherLoading: Boolean = false
 )
 
 @HiltViewModel
 class OutfitViewModel @Inject constructor(
     private val repository: WardrobeRepository,
     private val suitcaseRepository: SuitcaseRepository,
-    private val azureService: AzureOutfitService
+    private val azureService: AzureOutfitService,
+    private val weatherRepository: WeatherRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AiOutfitUiState())
@@ -55,6 +61,19 @@ class OutfitViewModel @Inject constructor(
 
     init {
         loadAvailableGarments()
+        loadDailyWeather()
+    }
+
+    fun loadDailyWeather() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isWeatherLoading = true) }
+            val forecast = weatherRepository.getDailyForecast()
+            _uiState.update { it.copy(dailyWeather = forecast, isWeatherLoading = false) }
+        }
+    }
+
+    fun toggleIncludeWeather() {
+        _uiState.update { it.copy(includeWeather = !it.includeWeather) }
     }
 
     private fun loadAvailableGarments() {
@@ -269,7 +288,8 @@ class OutfitViewModel @Inject constructor(
                     styleRules = activeRules,
                     baseGarments = _uiState.value.baseGarments,
                     userInstruction = finalInstruction,
-                    previousOutfits = previousOutfitsList
+                    previousOutfits = previousOutfitsList,
+                    weather = if (_uiState.value.includeWeather) _uiState.value.dailyWeather else null
                 )
 
                 if (aiRecommendation.startsWith("Error", ignoreCase = true)) {

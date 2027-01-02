@@ -2,14 +2,18 @@ package com.myperfectoutfit.workers
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.google.gson.Gson
+import com.myperfectoutfit.MainActivity
 import com.myperfectoutfit.data.local.dao.BatchImportDao
 import com.myperfectoutfit.data.remote.AzureOutfitService
 import dagger.assisted.Assisted
@@ -60,14 +64,17 @@ class BatchAnalysisWorker @AssistedInject constructor(
                             batchImportDao.updateDraftItem(updatedDraft)
                         } else {
                             hasErrors = true
+                            Log.e("BatchAnalysisWorker", "AI result null for draft ${draft.draftId}")
                             batchImportDao.updateDraftItem(draft.copy(status = "FAILED"))
                         }
                     } else {
                         hasErrors = true
+                        Log.e("BatchAnalysisWorker", "Failed to decode bitmap from ${draft.localImagePath}")
                         batchImportDao.updateDraftItem(draft.copy(status = "FAILED"))
                     }
                 } catch (e: Exception) {
                     hasErrors = true
+                    Log.e("BatchAnalysisWorker", "Exception processing draft ${draft.draftId}: ${e.message}", e)
                     batchImportDao.updateDraftItem(draft.copy(status = "FAILED"))
                 } finally {
                     processed++
@@ -99,10 +106,23 @@ class BatchAnalysisWorker @AssistedInject constructor(
             notificationManager.createNotificationChannel(channel)
         }
 
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("open_batch_id", batchId)
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            applicationContext,
+            batchId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_upload)
             .setContentTitle("¡Importación de $category finalizada!")
             .setContentText("Se han analizado $total prendas. Toca para revisar y guardar.")
+            .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
 

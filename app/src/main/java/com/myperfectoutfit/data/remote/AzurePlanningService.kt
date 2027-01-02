@@ -3,6 +3,7 @@ package com.myperfectoutfit.data.remote
 import com.google.firebase.functions.ktx.functions
 import com.google.firebase.ktx.Firebase
 import com.myperfectoutfit.data.local.entities.*
+import com.myperfectoutfit.data.weather.WeatherForecastResult
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.*
@@ -29,7 +30,8 @@ class AzurePlanningService @Inject constructor() {
         skirts: List<SkirtEntity>,
         customGarments: List<CustomGarmentEntity> = emptyList(),
         styleRules: List<StyleRuleEntity> = emptyList(),
-        userInstruction: String = ""
+        userInstruction: String = "",
+        weather: WeatherForecastResult? = null
     ): String {
         val deviceLocale = Locale.getDefault()
         val languageName = deviceLocale.displayLanguage
@@ -54,30 +56,49 @@ class AzurePlanningService @Inject constructor() {
 
         val rulesStr = if (styleRules.isNotEmpty()) "REGLAS DE ESTILO:\n${styleRules.joinToString("\n") { "- ${it.title}: ${it.description}" }}\n" else ""
 
+        val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            time = startDate
+        }
+        val weatherDaysMap = weather?.days?.associateBy { it.dateIso } ?: emptyMap()
+
+        val datesWithWeatherList = mutableListOf<String>()
+        for (i in 0 until daysCount) {
+            val dateStr = sdf.format(calendar.time)
+            val dayWeather = weatherDaysMap[dateStr] ?: weather?.days?.getOrNull(i)
+            val weatherInfo = if (dayWeather != null) {
+                "CLIMA: Mín ${dayWeather.tempMinC}°C, Máx ${dayWeather.tempMaxC}°C, ${dayWeather.condition}, Lluvia ${dayWeather.rainProbPercent}%${if (dayWeather.isHistoricalEstimate) " (Histórico)" else ""}"
+            } else "CLIMA: Templado"
+
+            datesWithWeatherList.add("- FECHA $dateStr | $weatherInfo")
+            calendar.add(Calendar.DAY_OF_MONTH, 1)
+        }
+
+        val datesWithWeatherBlock = datesWithWeatherList.joinToString("\n")
+
         val systemInstruction = """
-            Eres un Planificador de Moda experto. Tu tarea es generar una serie de outfits para varios días.
+            Eres un Planificador de Moda experto. Tu tarea es generar una propuesta de outfit elegante y completa para cada fecha solicitada.
             IMPORTANTE: Solo puedes usar las prendas listadas en el INVENTARIO proporcionado. No inventes prendas.
-            REGLAS:
+            REGLAS DE FORMATO OBLIGATORIAS:
             1. NO REPITAS la misma combinación exacta en el periodo solicitado.
-            2. ARMONÍA: Aplica teoría del color y estilo.
+            2. ARMONÍA Y CLIMA: Aplica teoría del color y adapta las prendas al clima específico de cada fecha.
             3. IDIOMA: Responde SIEMPRE en $languageName.
-            4. FORMATO: Devuelve una lista de outfits, uno por día.
-            5. OBLIGATORIO: Por cada día, usa el formato:
+            4. FORMATO DE SALIDA ESTRICTO (un bloque conciso por cada fecha):
                FECHA: yyyy-MM-dd
-               NOTAS: Breve explicación del look.
+               NOTAS: Explicación fluida y elegante (2 a 3 oraciones sobre armonía de colores y adecuación al clima de este día).
                IDS: SHIRT=id, PANT=id, SHOE=id, TIE=id, WATCH=id, FRAGRANCE=id, JACKET=id, BAG=id, DRESS=id, SKIRT=id
-               (Usa "null" si el ID no aplica).
+               (Usa "null" o "NONE" si el ID no aplica).
         """.trimIndent()
 
         val userPrompt = """
-            PLANIFICAR PARA: $daysCount días, comenzando el $startDateStr.
+            PLANIFICACIÓN SOLICITADA POR DÍA Y CLIMA ASOCIADO (${weather?.locationLabel ?: "Ubicación"}):
+            $datesWithWeatherBlock
+
             INSTRUCCIÓN ESPECIAL: "$userInstruction"
-            
             $rulesStr
             INVENTARIO:
             $inventory
 
-            Genera los outfits respetando la variedad y el estilo personal.
+            Genera OBLIGATORIAMENTE un outfit completo para CADA FECHA exacta listada arriba con su breve nota explicativa en NOTAS, respetando su clima específico, la variedad de prendas y el estilo personal.
         """.trimIndent()
 
         val data = mapOf(

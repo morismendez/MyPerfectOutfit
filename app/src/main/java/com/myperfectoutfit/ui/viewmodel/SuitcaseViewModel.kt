@@ -6,6 +6,11 @@ import com.myperfectoutfit.data.local.entities.*
 import com.myperfectoutfit.data.remote.AzureSuitcaseService
 import com.myperfectoutfit.data.repository.SuitcaseRepository
 import com.myperfectoutfit.data.repository.WardrobeRepository
+import com.myperfectoutfit.data.location.LocationRepository
+import com.myperfectoutfit.data.location.SavedCity
+import com.myperfectoutfit.data.weather.WeatherRepository
+import com.myperfectoutfit.data.weather.ForecastHorizon
+import com.myperfectoutfit.data.weather.WeatherForecastResult
 import com.myperfectoutfit.ui.enums.SuitcaseType
 import com.myperfectoutfit.ui.enums.TripStyle
 import com.myperfectoutfit.ui.enums.SpecialEvent
@@ -51,7 +56,8 @@ data class SuitcaseUiState(
     val pendingAiSuggestion: SuitcaseItem? = null,
     val aiSuggestionReason: String? = null,
     val userId: Long = 1L,
-    val tripName: String = "",
+    val tripTitle: String = "",
+    val tripDestination: String = "",
     val startDate: Long? = null,
     val endDate: Long? = null,
     val suitcaseType: SuitcaseType = SuitcaseType.CARRY_ON,
@@ -69,18 +75,33 @@ data class SuitcaseUiState(
     val isCompleted: Boolean = false,
     val isPackingMode: Boolean = false,
     val dateOverlapWarning: String? = null,
-    val errorMessage: String? = null
-)
+    val errorMessage: String? = null,
+    val weatherForecast: WeatherForecastResult? = null
+) {
+    val cleanTitle: String get() = tripTitle.substringBefore("|").trim()
+    val cleanDest: String get() = tripDestination.substringBefore("|").trim()
+    val tripName: String get() = if (cleanDest.isNotBlank()) "$cleanTitle|$cleanDest" else cleanTitle
+}
 
 @HiltViewModel
 class SuitcaseViewModel @Inject constructor(
     private val repository: WardrobeRepository,
     private val suitcaseRepository: SuitcaseRepository,
-    private val azureSuitcaseService: AzureSuitcaseService
+    private val azureSuitcaseService: AzureSuitcaseService,
+    private val locationRepository: LocationRepository,
+    private val weatherRepository: WeatherRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SuitcaseUiState())
     val uiState: StateFlow<SuitcaseUiState> = _uiState.asStateFlow()
+
+    fun updateTripTitle(title: String) {
+        _uiState.update { it.copy(tripTitle = title) }
+    }
+
+    fun updateTripDestination(destination: String) {
+        _uiState.update { it.copy(tripDestination = destination) }
+    }
 
     init {
         viewModelScope.launch {
@@ -144,7 +165,7 @@ class SuitcaseViewModel @Inject constructor(
     }
 
     fun updateTripDetails(name: String, start: Long?, end: Long?) {
-        _uiState.update { it.copy(tripName = name, startDate = start, endDate = end) }
+        _uiState.update { it.copy(tripTitle = name, startDate = start, endDate = end) }
         checkDateOverlap()
     }
 
@@ -390,7 +411,7 @@ class SuitcaseViewModel @Inject constructor(
     fun generateSuitcase() {
         viewModelScope.launch {
             val state = _uiState.value
-            if (state.startDate == null || state.endDate == null || state.tripName.isBlank()) {
+            if (state.startDate == null || state.endDate == null || state.cleanTitle.isBlank()) {
                 _uiState.update { it.copy(errorMessage = "Completa los datos del viaje") }
                 return@launch
             }
@@ -426,14 +447,35 @@ class SuitcaseViewModel @Inject constructor(
                 )
             }.first()
 
+            val cleanTitle = state.cleanTitle
+            val cleanDest = state.cleanDest.ifBlank { cleanTitle }
+
+            val sdfIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val startDateIso = state.startDate?.let { sdfIso.format(Date(it)) } ?: ""
+            val endDateIso = state.endDate?.let { sdfIso.format(Date(it)) } ?: ""
+
+            val weatherResult = if (cleanDest.isNotBlank() && startDateIso.isNotBlank() && endDateIso.isNotBlank()) {
+                weatherRepository.getForecast(
+                    ForecastHorizon.TRIP_RANGE,
+                    startDateIso,
+                    endDateIso,
+                    targetCity = SavedCity(label = cleanDest)
+                )
+            } else null
+
+            _uiState.update { it.copy(weatherForecast = weatherResult) }
+
             val responseStr = azureSuitcaseService.generateSuitcaseRecommendation(
-                tripName = state.tripName,
+                tripName = "$cleanTitle ($cleanDest)",
                 days = days,
                 suitcaseType = state.suitcaseType.name,
                 tripStyle = state.selectedStyles.joinToString { it.name },
                 specialEvents = (state.selectedEvents.map { it.name } + if (state.customEvent.isNotBlank()) listOf("CUSTOM:${state.customEvent}") else emptyList()).joinToString(),
                 inventory = inventory,
-                userLanguage = Locale.getDefault().displayLanguage
+                userLanguage = Locale.getDefault().displayLanguage,
+                weather = weatherResult
             )
 
             if (responseStr.startsWith("Error")) {
@@ -521,11 +563,40 @@ class SuitcaseViewModel @Inject constructor(
             )
 
             if (state.currentSuitcaseId != null) {
-                suitcaseRepository.saveSuitcase(entity) // saveSuitcase uses insert with REPLACE strategy in Dao but let's be sure
+                suitcaseRepository.saveSuitcase(entity)
             } else {
                 val newId = suitcaseRepository.saveSuitcase(entity)
                 _uiState.update { it.copy(currentSuitcaseId = newId) }
             }
+
+            val startDateMillis = state.startDate?.let {
+                val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                    timeInMillis = it
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                cal.timeInMillis
+            }
+
+            val endDateMillis = state.endDate?.let {
+                val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                    timeInMillis = it
+                    set(Calendar.HOUR_OF_DAY, 23)
+                    set(Calendar.MINUTE, 59)
+                    set(Calendar.SECOND, 59)
+                    set(Calendar.MILLISECOND, 999)
+                }
+                cal.timeInMillis
+            }
+
+            locationRepository.setTripDestination(
+                SavedCity(label = state.cleanDest),
+                startDateMillis,
+                endDateMillis
+            )
+
             _uiState.update { it.copy(isSaved = true) }
         }
     }
@@ -538,7 +609,8 @@ class SuitcaseViewModel @Inject constructor(
         _uiState.update { state ->
             state.copy(
                 currentSuitcaseId = null,
-                tripName = "",
+                tripTitle = "",
+                tripDestination = "",
                 startDate = null,
                 endDate = null,
                 suitcaseType = SuitcaseType.CARRY_ON,
@@ -556,6 +628,12 @@ class SuitcaseViewModel @Inject constructor(
 
     fun loadSavedSuitcase(suitcase: SuitcaseEntity) {
         viewModelScope.launch {
+            loadWeatherForSuitcase(suitcase)
+
+            val parts = suitcase.tripName.split("|")
+            val title = parts.getOrNull(0) ?: suitcase.tripName
+            val dest = parts.getOrNull(1) ?: title
+
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }
@@ -581,7 +659,8 @@ class SuitcaseViewModel @Inject constructor(
             _uiState.update { state ->
                 state.copy(
                     currentSuitcaseId = suitcase.id,
-                    tripName = suitcase.tripName,
+                    tripTitle = title,
+                    tripDestination = dest,
                     startDate = start,
                     endDate = end,
                     suitcaseType = SuitcaseType.valueOf(suitcase.suitcaseType),
@@ -661,6 +740,20 @@ class SuitcaseViewModel @Inject constructor(
                 
                 _uiState.update { it.copy(selectedGarments = loadedItems, isLoading = false) }
             }
+        }
+    }
+
+    fun loadWeatherForSuitcase(suitcase: SuitcaseEntity) {
+        viewModelScope.launch {
+            val parts = suitcase.tripName.split("|")
+            val dest = parts.getOrNull(1)?.substringBefore("|")?.trim() ?: parts.getOrNull(0)?.substringBefore("|")?.trim() ?: suitcase.tripName
+            val result = weatherRepository.getForecast(
+                ForecastHorizon.TRIP_RANGE,
+                suitcase.startDate,
+                suitcase.endDate,
+                targetCity = SavedCity(label = dest)
+            )
+            _uiState.update { it.copy(weatherForecast = result) }
         }
     }
 }

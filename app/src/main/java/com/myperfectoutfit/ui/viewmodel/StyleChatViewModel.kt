@@ -7,6 +7,7 @@ import com.myperfectoutfit.data.remote.AzureConsultationService
 import com.myperfectoutfit.data.repository.PlanningRepository
 import com.myperfectoutfit.data.repository.SuitcaseRepository
 import com.myperfectoutfit.data.repository.WardrobeRepository
+import com.myperfectoutfit.data.weather.WeatherRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -35,7 +36,8 @@ class StyleChatViewModel @Inject constructor(
     private val repository: WardrobeRepository,
     private val planningRepository: PlanningRepository,
     private val suitcaseRepository: SuitcaseRepository,
-    private val azureService: AzureConsultationService
+    private val azureService: AzureConsultationService,
+    private val weatherRepository: WeatherRepository
 ) : ViewModel() {
 
     private val sessionContext = ChatSessionContext()
@@ -214,6 +216,8 @@ class StyleChatViewModel @Inject constructor(
                 val rules = repository.getActiveStyleRules(userId).firstOrNull() ?: emptyList()
                 val chatHistory = _uiState.value.messages.takeLast(6).map { it.text to it.isUser }
 
+                val todayWeather = weatherRepository.getDailyForecast()
+
                 // Ejecutar Pipeline de 3 Etapas
                 val responseRaw = azureService.processConsultationPipeline(
                     userQuery = text,
@@ -228,7 +232,8 @@ class StyleChatViewModel @Inject constructor(
                     sessionContext = sessionContext,
                     onStatusUpdate = { statusMsg ->
                         _uiState.update { it.copy(loadingStatus = statusMsg) }
-                    }
+                    },
+                    weather = todayWeather
                 )
                 
                 val isErrorResponse = responseRaw.startsWith("Lo siento, he tenido un problema al analizar tu estilo", ignoreCase = true) ||

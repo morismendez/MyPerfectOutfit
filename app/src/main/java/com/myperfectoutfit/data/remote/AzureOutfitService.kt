@@ -18,6 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import com.myperfectoutfit.domain.model.GarmentItem
+import com.myperfectoutfit.data.weather.WeatherForecastResult
 
 @Singleton
 class AzureOutfitService @Inject constructor() {
@@ -39,7 +40,8 @@ class AzureOutfitService @Inject constructor() {
         styleRules: List<StyleRuleEntity> = emptyList(),
         baseGarments: List<GarmentItem> = emptyList(),
         userInstruction: String = "",
-        previousOutfits: List<String> = emptyList()
+        previousOutfits: List<String> = emptyList(),
+        weather: WeatherForecastResult? = null
     ): String {
         val deviceLocale = Locale.getDefault()
         val languageName = deviceLocale.displayLanguage
@@ -112,12 +114,24 @@ class AzureOutfitService @Inject constructor() {
             4. IDIOMA Y ESTILO: Responde SIEMPRE en $languageName sofisticado, elegante y natural. Sin Markdown (sin asteriscos o numerales).
         """.trimIndent()
 
+        val weatherPrompt = if (weather != null && weather.days.isNotEmpty()) {
+            val day = weather.days.first()
+            "\nCONDICIONES METEOROLÓGICAS ACTUALES EN ${weather.locationLabel.uppercase()}:\n" +
+            "- Temperatura: ${day.tempMinC}°C a ${day.tempMaxC}°C (Sensación: ${day.feelsLikeC ?: day.tempMaxC}°C)\n" +
+            "- Condición: ${day.condition}\n" +
+            "- Probabilidad de lluvia: ${day.rainProbPercent}% (${day.precipMm} mm)\n" +
+            "- Viento: ${day.windKmh} km/h\n" +
+            (if (day.isHistoricalEstimate) "- (Nota: Estimación histórica basada en datos del año anterior)\n" else "") +
+            "REGLA DE CLIMA OBLIGATORIA: Adapta el calzado, los tejidos (abrigos, impermeables, telas frescas) y accesorios según estas condiciones meteorológicas."
+        } else ""
+
         val userPrompt = """
             HOY ES: $currentDate
             ${if (styleRules.isNotEmpty()) "REGLAS: " + styleRules.joinToString { it.description } else ""}
             $userInstructionFormatted
             $basePrompt
             $excludePrompt
+            $weatherPrompt
 
             INVENTARIO DE PRENDAS DISPONIBLES:
             ${inventorySections.joinToString("\n\n")}

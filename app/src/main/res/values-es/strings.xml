@@ -36,8 +36,8 @@
     <string name="suitcase_large">Maleta grande</string>
     <string name="style_business">Negocios / Formal</string>
     <string name="style_casual">Casual / Urbano</string>
-    <string name="style_beach">Playa / Cálido</string>
-    <string name="style_cold">Clima Frío</string>
+    <string name="style_beach">Playa / Vacacional</string>
+    <string name="style_sport">Deportivo / Aventura</string>
     <string name="event_formal_dinner">Cena formal de noche</string>
     <string name="event_gym">Ejercicio / Gimnasio</string>
     <string name="event_outdoor">Caminata al aire libre</string>
@@ -406,4 +406,63 @@
     <string name="pattern_prefix">Diseño: %1$s</string>
     <string name="type_prefix">Tipo: %1$s</string>
     <string name="style_prefix">Estilo: %1$s</string>
+
+    <!-- Batch Review Field Labels -->
+    <string name="label_brand">Marca</string>
+    <string name="label_name">Nombre</string>
+    <string name="label_subtype">Tipo / Subtipo</string>
+    <string name="label_primary_color">Color principal</string>
+    <string name="label_secondary_color">Color secundario</string>
+    <string name="label_pattern">Patrón / Estampado</string>
+    <string name="label_material">Material / Textura</string>
+    <string name="label_formality">Formalidad</string>
+    <string name="label_profile">Perfil Olfativo</string>
+    <string name="label_occasion">Ocasión</string>
+    <string name="label_model">Modelo</string>
+    <string name="label_dial_color">Color de Esfera</string>
+    <string name="label_strap_color">Color de Correa</string>
+    <string name="label_strap_material">Material de Correa</string>
+    <string name="label_style">Estilo</string>
+    <string name="label_size">Tamaño</string>
+    <string name="label_color_range">Gama de Colores</string>
+    <string name="label_width">Ancho (cm)</string>
+    <string name="label_length">Largo</string>
+    <string name="label_sleeve_style">Estilo de Manga</string>
+    <string name="label_neckline">Estilo de Cuello</string>
+    <string name="label_waist_rise">Tiro de Cintura</string>
+    <string name="label_fit">Ajuste / Corte</string>
+    <string name="label_heel_height">Altura de Tacón</string>
+    <string name="label_toe_style">Estilo de Punta</string>
+    <string name="label_closure">Tipo de Cierre</string>
+    <string name="label_type">Tipo</string>
+
+    <string name="status_ready">Listo</string>
+    <string name="status_needs_review">Requiere revisión</string>
+    <string name="status_saved">Guardado</string>
+    <string name="status_failed">Fallido</string>
+    <string name="status_processing">Procesando</string>
+    <string name="status_partial_error">Error parcial</string>
+    <string name="batch_review_title">Revisión de Lote (%1$s)</string>
+    <string name="total_items_summary">Total ítems: %1$d · Listos: %2$d · Con dudas: %3$d</string>
+    <string name="save_all_pending">Guardar todas (%1$d pendientes)</string>
+    <string name="saved_in_wardrobe">Guardado en armario ✓</string>
+    <string name="modify_btn">Modificar</string>
+    <string name="doubt_prefix">⚠️ Nota: %1$s</string>
+
+    <!-- Weather Strings -->
+    <string name="weather_today_label">Clima hoy (%1$s): %2$s°C - %3$s°C, %4$s</string>
+    <string name="weather_rain_prob">🌧️ Probabilidad de lluvia: %1$d%%</string>
+    <string name="weather_attribution">Datos meteorológicos por Visual Crossing</string>
+    <string name="weather_not_available">Clima: No disponible (Toca para reintentar)</string>
+    <string name="weather_loading">Cargando clima actual…</string>
+
+    <!-- TTS / Speech Strings -->
+    <string name="tts_read_aloud">Escuchar respuesta</string>
+    <string name="tts_pause">Pausar lectura</string>
+    <string name="tts_resume">Reanudar lectura</string>
+    <string name="tts_stop">Detener lectura</string>
+
+    <!-- Offline & Network Strings -->
+    <string name="offline_banner_message">Modo Sin Conexión: Tu armario está disponible, pero las funciones de IA y sincronización requieren internet.</string>
+    <string name="offline_error_message">Sin conexión a internet. Revisa tu red para usar las funciones de IA.</string>
 </resources>

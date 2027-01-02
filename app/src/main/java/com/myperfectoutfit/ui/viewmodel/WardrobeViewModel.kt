@@ -431,4 +431,22 @@ fun getActiveBatches(): Flow<List<ImportBatchEntity>> {
     val userId = uiState.value.user?.id ?: 1L
     return batchImportDao.getBatchesForUser(userId)
 }
+
+fun selectCategoryByName(categoryName: String) {
+    val normalized = categoryName.lowercase()
+    val filter = when {
+        normalized.contains("camisa") || normalized.contains("top") -> CategoryFilter.SHIRTS
+        normalized.contains("pantalón") || normalized.contains("pantalon") -> CategoryFilter.PANTS
+        normalized.contains("calzado") || normalized.contains("zapato") -> CategoryFilter.SHOES
+        normalized.contains("chaqueta") || normalized.contains("abrigo") -> CategoryFilter.JACKETS
+        normalized.contains("corbata") -> CategoryFilter.TIES
+        normalized.contains("reloj") -> CategoryFilter.WATCHES
+        normalized.contains("fragancia") || normalized.contains("perfume") -> CategoryFilter.FRAGRANCES
+        normalized.contains("bolso") || normalized.contains("cartera") -> CategoryFilter.BAGS
+        normalized.contains("vestido") -> CategoryFilter.DRESSES
+        normalized.contains("falda") -> CategoryFilter.SKIRTS
+        else -> CategoryFilter.ALL
+    }
+    selectCategory(filter)
+}
 }

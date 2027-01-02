@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +34,8 @@ import androidx.navigation.compose.*
 import coil.compose.AsyncImage
 import java.io.File
 import com.myperfectoutfit.ui.navigation.Screen
+import com.myperfectoutfit.ui.viewmodel.LocationViewModel
+import com.myperfectoutfit.ui.components.LocationSelectionDialog
 import com.myperfectoutfit.ui.viewmodel.UserViewModel
 import com.myperfectoutfit.ui.viewmodel.TripReviewViewModel
 import com.myperfectoutfit.ui.components.PostTripReviewAssistant
@@ -40,6 +43,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.myperfectoutfit.ui.components.ImageFramingDialog
+import com.myperfectoutfit.ui.components.OfflineBanner
+import com.myperfectoutfit.util.NetworkConnectivityObserver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
@@ -50,11 +55,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
+    initialBatchId: Long? = null,
     userViewModel: UserViewModel = hiltViewModel(),
     tripReviewViewModel: TripReviewViewModel = hiltViewModel()
 ) {
     val userState by userViewModel.uiState.collectAsState()
     val tripReviewState by tripReviewViewModel.uiState.collectAsState()
+    val locationViewModel: LocationViewModel = hiltViewModel()
+    val locationConfig by locationViewModel.locationConfig.collectAsState()
+    val dailyWeather by locationViewModel.dailyWeather.collectAsState()
+    var showLocationDialog by remember { mutableStateOf(false) }
+
     val navController = rememberNavController()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -177,6 +188,13 @@ fun MainScreen(
         Screen.Laundry
     )
 
+    if (showLocationDialog) {
+        LocationSelectionDialog(
+            onDismiss = { showLocationDialog = false },
+            locationRepository = locationViewModel.getRepository()
+        )
+    }
+
     if (showEditProfile) {
         EditProfileDialog(
             user = userState.user!!,
@@ -224,6 +242,9 @@ fun MainScreen(
 
     Scaffold(
         topBar = {
+            val networkObserver = remember { NetworkConnectivityObserver(context) }
+            val isOnline by networkObserver.isConnected.collectAsState(initial = networkObserver.isCurrentlyConnected())
+
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp
@@ -245,7 +266,7 @@ fun MainScreen(
                         )
                     }
 
-                    // Fila 2: Perfil y Menú
+                    // Fila 2: Perfil, Ubicación centrada y Menú
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -283,11 +304,57 @@ fun MainScreen(
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = userState.user?.name ?: "",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1
                             )
+                        }
+
+                        // Centro: Ubicación en azul (link) + clima sutil debajo
+                        val currentCity = locationConfig.homeCity ?: locationConfig.tripDestination ?: locationConfig.lastKnownCity
+                        val locationDisplay = currentCity?.label ?: "Configurar"
+                        val dayWeather = dailyWeather?.days?.firstOrNull()
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp)
+                                .clickable { showLocationDialog = true }
+                        ) {
+                            Text(
+                                text = locationDisplay,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            if (dayWeather != null) {
+                                Text(
+                                    text = "🌤️ ${dayWeather.tempMinC}°C - ${dayWeather.tempMaxC}°C · ${dayWeather.condition}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.weather_attribution),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Text(
+                                    text = "🌤️ Cargando clima...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    maxLines = 1
+                                )
+                            }
                         }
 
                         // Menú Derecha
@@ -299,6 +366,14 @@ fun MainScreen(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false }
                             ) {
+                                DropdownMenuItem(
+                                    text = { Text("Ubicación: $locationDisplay") },
+                                    leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                                    onClick = {
+                                        showMenu = false
+                                        showLocationDialog = true
+                                    }
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.share_backup)) },
                                     leadingIcon = { Icon(Icons.Default.CloudUpload, contentDescription = null) },
@@ -338,6 +413,9 @@ fun MainScreen(
                             }
                         }
                     }
+
+                    // Banner de Estado Offline
+                    OfflineBanner(isOffline = !isOnline)
                 }
             }
         },
@@ -367,11 +445,11 @@ fun MainScreen(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Screen.AiAdvisor.route,
+            startDestination = if (initialBatchId != null) Screen.Wardrobe.route else Screen.AiAdvisor.route,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(Screen.Wardrobe.route) {
-                WardrobeScreen()
+                WardrobeScreen(initialBatchId = initialBatchId)
             }
             composable(Screen.AiAdvisor.route) {
                 AiAdvisorScreen()

@@ -18,11 +18,16 @@ import java.util.concurrent.TimeUnit
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private var pendingBatchId by mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         scheduleTripNotifications()
+
+        pendingBatchId = intent?.getLongExtra("open_batch_id", -1L)?.takeIf { it != -1L }
+
         setContent {
             MyPerfectOutfitTheme {
                 var showIntro by remember { mutableStateOf(true) }
@@ -30,9 +35,18 @@ class MainActivity : ComponentActivity() {
                 if (showIntro) {
                     com.myperfectoutfit.ui.screens.IntroSplashScreen(onFinished = { showIntro = false })
                 } else {
-                    MainScreen()
+                    MainScreen(initialBatchId = pendingBatchId)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val batchId = intent.getLongExtra("open_batch_id", -1L).takeIf { it != -1L }
+        if (batchId != null) {
+            pendingBatchId = batchId
         }
     }
 
@@ -52,7 +66,7 @@ class MainActivity : ComponentActivity() {
 
         // 2. Ejecución única inmediata (para pruebas y refresco al abrir)
         val oneTimeRequest = OneTimeWorkRequestBuilder<TripNotificationWorker>()
-            .setInitialDelay(5, TimeUnit.SECONDS) // Un pequeño delay para no saturar el inicio
+            .setInitialDelay(5, TimeUnit.SECONDS)
             .build()
         
         workManager.enqueue(oneTimeRequest)

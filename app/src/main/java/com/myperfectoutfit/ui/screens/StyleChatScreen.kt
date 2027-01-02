@@ -12,7 +12,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
+import com.myperfectoutfit.ui.utils.StyleChatTtsHelper
+import com.myperfectoutfit.ui.utils.TtsPlaybackState
+import com.myperfectoutfit.ui.utils.rememberStyleChatTtsHelper
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,6 +58,7 @@ fun StyleChatScreen(
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val ttsHelper = rememberStyleChatTtsHelper()
     
     var showDeleteConfirm by remember { mutableStateOf(value = false) }
 
@@ -65,6 +70,7 @@ fun StyleChatScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        ttsHelper.stop()
                         viewModel.clearChat()
                         showDeleteConfirm = false
                     },
@@ -160,7 +166,10 @@ fun StyleChatScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = onBack,
+                        onClick = {
+                            ttsHelper.stop()
+                            onBack()
+                        },
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
@@ -197,7 +206,7 @@ fun StyleChatScreen(
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
                 items(uiState.messages) { message ->
-                    ChatBubble(message)
+                    ChatBubble(message = message, ttsHelper = ttsHelper)
                 }
                 
                 if (uiState.isLoading) {
@@ -281,6 +290,7 @@ fun StyleChatScreen(
                     
                     FilledIconButton(
                         onClick = {
+                            ttsHelper.stop()
                             val bitmap = selectedBitmap
                             if (bitmap != null) {
                                 val image = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)
@@ -348,7 +358,10 @@ fun StyleChatScreen(
 }
 
 @Composable
-fun ChatBubble(message: ChatMessage) {
+fun ChatBubble(
+    message: ChatMessage,
+    ttsHelper: StyleChatTtsHelper? = null
+) {
     val alignment = if (message.isUser) Alignment.End else Alignment.Start
     val containerColor = if (message.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
     val contentColor = if (message.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -380,12 +393,54 @@ fun ChatBubble(message: ChatMessage) {
                         contentScale = ContentScale.Fit
                     )
                 }
+                if (!message.isUser && message.text.isNotBlank()) {
+                    val messageId = message.timestamp.toString()
+                    val isPlayingThis = ttsHelper?.playingMessageId == messageId && ttsHelper.playbackState == TtsPlaybackState.PLAYING
+                    val isPausedThis = ttsHelper?.playingMessageId == messageId && ttsHelper.playbackState == TtsPlaybackState.PAUSED
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 8.dp, end = 8.dp, top = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TtsControlButton(
+                            isPlaying = isPlayingThis,
+                            isPaused = isPausedThis,
+                            contentColor = contentColor,
+                            onClick = { ttsHelper?.togglePlayPause(messageId, message.text) }
+                        )
+                    }
+                }
+
                 if (message.text.isNotBlank()) {
                     Text(
                         text = parseMarkdownToAnnotatedString(message.text),
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp, top = if (!message.isUser) 0.dp else 12.dp),
                         style = MaterialTheme.typography.bodyMedium
                     )
+
+                    if (!message.isUser) {
+                        val messageId = message.timestamp.toString()
+                        val isPlayingThis = ttsHelper?.playingMessageId == messageId && ttsHelper.playbackState == TtsPlaybackState.PLAYING
+                        val isPausedThis = ttsHelper?.playingMessageId == messageId && ttsHelper.playbackState == TtsPlaybackState.PAUSED
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TtsControlButton(
+                                isPlaying = isPlayingThis,
+                                isPaused = isPausedThis,
+                                contentColor = contentColor,
+                                onClick = { ttsHelper?.togglePlayPause(messageId, message.text) }
+                            )
+                        }
+                    }
                 }
                 
                 if (message.suggestedItems.isNotEmpty()) {
@@ -417,6 +472,34 @@ fun ChatBubble(message: ChatMessage) {
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        )
+    }
+}
+
+@Composable
+private fun TtsControlButton(
+    isPlaying: Boolean,
+    isPaused: Boolean,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(32.dp)
+    ) {
+        Icon(
+            imageVector = when {
+                isPlaying -> Icons.Default.Pause
+                isPaused -> Icons.Default.PlayArrow
+                else -> Icons.AutoMirrored.Filled.VolumeUp
+            },
+            contentDescription = when {
+                isPlaying -> stringResource(R.string.tts_pause)
+                isPaused -> stringResource(R.string.tts_resume)
+                else -> stringResource(R.string.tts_read_aloud)
+            },
+            tint = if (isPlaying || isPaused) MaterialTheme.colorScheme.primary else contentColor.copy(alpha = 0.7f),
+            modifier = Modifier.size(20.dp)
         )
     }
 }

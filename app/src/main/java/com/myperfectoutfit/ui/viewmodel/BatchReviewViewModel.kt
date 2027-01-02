@@ -1,7 +1,6 @@
 package com.myperfectoutfit.ui.viewmodel
 
 import android.content.Context
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
@@ -25,6 +24,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 data class BatchReviewUiState(
@@ -37,22 +37,17 @@ data class BatchReviewUiState(
 @HiltViewModel
 class BatchReviewViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    savedStateHandle: SavedStateHandle,
     private val batchImportDao: BatchImportDao,
     private val wardrobeRepository: WardrobeRepository
 ) : ViewModel() {
 
-    private val batchId: Long = savedStateHandle.get<Long>("batchId") ?: 0L
     private val gson = Gson()
-
-    private val _uiState = MutableStateFlow(BatchReviewUiState(batchId = batchId))
+    private val _uiState = MutableStateFlow(BatchReviewUiState())
     val uiState: StateFlow<BatchReviewUiState> = _uiState.asStateFlow()
 
-    init {
-        loadBatchData()
-    }
-
-    private fun loadBatchData() {
+    fun loadBatch(batchId: Long) {
+        if (_uiState.value.batchId == batchId) return
+        _uiState.update { it.copy(batchId = batchId, isLoading = true) }
         viewModelScope.launch {
             val batch = batchImportDao.getBatchById(batchId)
             if (batch != null) {
@@ -68,16 +63,20 @@ class BatchReviewViewModel @Inject constructor(
                         else -> 4
                     }
                 }
-                _uiState.update { it.copy(drafts = sorted) }
+                _uiState.update { it.copy(drafts = sorted, isLoading = false) }
             }
         }
     }
 
-    fun updateDraftFields(draftId: Long, newAnalysisJson: String) {
+    fun updateDraftFields(draftId: Long, newFieldsMap: Map<String, String>) {
         viewModelScope.launch {
-            val drafts = _uiState.value.drafts
-            val draft = drafts.find { it.draftId == draftId } ?: return@launch
-            val updated = draft.copy(analysisJson = newAnalysisJson, status = "READY")
+            val draft = _uiState.value.drafts.find { it.draftId == draftId } ?: return@launch
+            val newJson = gson.toJson(newFieldsMap)
+            val updated = draft.copy(
+                analysisJson = newJson,
+                status = "READY",
+                uncertainFieldsJson = null // Clears doubts once reviewed/modified
+            )
             batchImportDao.updateDraftItem(updated)
         }
     }
@@ -112,8 +111,19 @@ class BatchReviewViewModel @Inject constructor(
     }
 
     private suspend fun persistDraftItem(userId: Long, category: String, fields: Map<String, String>, imagePath: String) {
+        // Copiar imagen a context.filesDir para que sea permanente e incluida en respaldos
+        val sourceFile = File(imagePath)
+        val permFile = File(context.filesDir, "prenda_${System.currentTimeMillis()}_${sourceFile.name}")
+        try {
+            if (sourceFile.exists()) {
+                sourceFile.copyTo(permFile, overwrite = true)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        val imageUrl = if (permFile.exists()) permFile.absolutePath else imagePath
+
         val normalized = category.lowercase().trim()
-        val imageUrl = imagePath
         val timeCode = System.currentTimeMillis()
         when {
             normalized.contains("camisa") || normalized.contains("top") -> {
@@ -261,11 +271,11 @@ class BatchReviewViewModel @Inject constructor(
     }
 
     private suspend fun checkIfBatchComplete() {
-        val drafts = batchImportDao.getDraftItemsList(batchId)
+        val drafts = batchImportDao.getDraftItemsList(_uiState.value.batchId)
         if (drafts.all { it.status == "SAVED" || it.status == "FAILED" }) {
-            BatchFileCacheManager.cleanBatchCache(context, batchId)
-            batchImportDao.deleteBatch(batchId)
-            batchImportDao.deleteDraftItemsForBatch(batchId)
+            BatchFileCacheManager.cleanBatchCache(context, _uiState.value.batchId)
+            batchImportDao.deleteBatch(_uiState.value.batchId)
+            batchImportDao.deleteDraftItemsForBatch(_uiState.value.batchId)
         }
     }
 }

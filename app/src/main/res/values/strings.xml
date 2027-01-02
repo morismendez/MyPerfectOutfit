@@ -36,8 +36,8 @@
     <string name="suitcase_large">Checked Bag</string>
     <string name="style_business">Business / Formal</string>
     <string name="style_casual">Casual / Urban</string>
-    <string name="style_beach">Beach / Warm</string>
-    <string name="style_cold">Cold Weather</string>
+    <string name="style_beach">Beach / Vacation</string>
+    <string name="style_sport">Sport / Outdoor</string>
     <string name="event_formal_dinner">Formal Dinner</string>
     <string name="event_gym">Gym / Exercise</string>
     <string name="event_outdoor">Outdoor Walk</string>
@@ -406,4 +406,63 @@
     <string name="pattern_prefix">Pattern: %1$s</string>
     <string name="type_prefix">Type: %1$s</string>
     <string name="style_prefix">Style: %1$s</string>
+
+    <!-- Batch Review Field Labels -->
+    <string name="label_brand">Brand</string>
+    <string name="label_name">Name</string>
+    <string name="label_subtype">Type / Subtype</string>
+    <string name="label_primary_color">Primary Color</string>
+    <string name="label_secondary_color">Secondary Color</string>
+    <string name="label_pattern">Pattern</string>
+    <string name="label_material">Material / Texture</string>
+    <string name="label_formality">Formality</string>
+    <string name="label_profile">Olfactory Profile</string>
+    <string name="label_occasion">Occasion</string>
+    <string name="label_model">Model</string>
+    <string name="label_dial_color">Dial Color</string>
+    <string name="label_strap_color">Strap Color</string>
+    <string name="label_strap_material">Strap Material</string>
+    <string name="label_style">Style</string>
+    <string name="label_size">Size</string>
+    <string name="label_color_range">Color Range</string>
+    <string name="label_width">Width (cm)</string>
+    <string name="label_length">Length</string>
+    <string name="label_sleeve_style">Sleeve Style</string>
+    <string name="label_neckline">Neckline</string>
+    <string name="label_waist_rise">Waist Rise</string>
+    <string name="label_fit">Fit</string>
+    <string name="label_heel_height">Heel Height</string>
+    <string name="label_toe_style">Toe Style</string>
+    <string name="label_closure">Closure Type</string>
+    <string name="label_type">Type</string>
+
+    <string name="status_ready">Ready</string>
+    <string name="status_needs_review">Needs Review</string>
+    <string name="status_saved">Saved</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_processing">Processing</string>
+    <string name="status_partial_error">Partial Error</string>
+    <string name="batch_review_title">Batch Review (%1$s)</string>
+    <string name="total_items_summary">Total items: %1$d · Ready: %2$d · With doubts: %3$d</string>
+    <string name="save_all_pending">Save all (%1$d pending)</string>
+    <string name="saved_in_wardrobe">Saved to wardrobe ✓</string>
+    <string name="modify_btn">Modify</string>
+    <string name="doubt_prefix">⚠️ Note: %1$s</string>
+
+    <!-- Weather Strings -->
+    <string name="weather_today_label">Today (%1$s): %2$s°C - %3$s°C, %4$s</string>
+    <string name="weather_rain_prob">🌧️ Rain probability: %1$d%%</string>
+    <string name="weather_attribution">Weather data by Visual Crossing</string>
+    <string name="weather_not_available">Weather: Not available (Tap to retry)</string>
+    <string name="weather_loading">Loading current weather...</string>
+
+    <!-- TTS / Speech Strings -->
+    <string name="tts_read_aloud">Listen to response</string>
+    <string name="tts_pause">Pause reading</string>
+    <string name="tts_resume">Resume reading</string>
+    <string name="tts_stop">Stop reading</string>
+
+    <!-- Offline & Network Strings -->
+    <string name="offline_banner_message">Offline Mode: Wardrobe is accessible, but AI features and sync require internet.</string>
+    <string name="offline_error_message">No internet connection. Please check your network to use AI features.</string>
 </resources>

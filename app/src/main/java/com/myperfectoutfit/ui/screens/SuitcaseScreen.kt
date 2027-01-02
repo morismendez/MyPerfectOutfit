@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.myperfectoutfit.R
@@ -202,6 +203,9 @@ fun Step1BasicParams(
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     items(state.suitcases) { suitcase ->
+                        val parts = suitcase.tripName.split("|")
+                        val title = parts.getOrNull(0) ?: suitcase.tripName
+                        val dest = parts.getOrNull(1) ?: title
                         OutlinedCard(
                             onClick = { 
                                 viewModel.loadSavedSuitcase(suitcase)
@@ -212,15 +216,17 @@ fun Step1BasicParams(
                             Box {
                                 Column(modifier = Modifier.padding(12.dp).fillMaxWidth()) {
                                     Text(
-                                        text = suitcase.tripName,
+                                        text = title,
                                         style = MaterialTheme.typography.labelLarge,
                                         maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = suitcase.startDate,
+                                        text = dest,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
@@ -254,12 +260,46 @@ fun Step1BasicParams(
         }
         item {
             OutlinedTextField(
-                value = state.tripName,
-                onValueChange = { viewModel.updateTripDetails(it, state.startDate, state.endDate) },
-                label = { Text(stringResource(R.string.trip_name_label)) },
+                value = state.tripTitle,
+                onValueChange = { viewModel.updateTripTitle(it) },
+                label = { Text("Nombre del viaje") },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.trip_name_placeholder)) }
+                placeholder = { Text("Ej. Vacaciones de verano") },
+                singleLine = true
             )
+        }
+        item {
+            var showDestDialog by remember { mutableStateOf(false) }
+            if (showDestDialog) {
+                com.myperfectoutfit.ui.components.LocationSelectionDialog(
+                    onDismiss = { showDestDialog = false },
+                    onCitySelected = { city ->
+                        viewModel.updateTripDestination(city.label)
+                        showDestDialog = false
+                    },
+                    showGpsAndIpOptions = false
+                )
+            }
+            OutlinedCard(
+                onClick = { showDestDialog = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Destino del viaje", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = state.tripDestination.ifBlank { "Seleccionar destino..." },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (state.tripDestination.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
         }
         item {
             OutlinedCard(
@@ -320,7 +360,7 @@ fun Step1BasicParams(
             Button(
                 onClick = { onStepChange(2) },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                enabled = state.tripName.isNotBlank() && state.startDate != null
+                enabled = state.tripTitle.isNotBlank() && state.tripDestination.isNotBlank() && state.startDate != null
             ) {
                 Text(stringResource(R.string.btn_next))
             }
@@ -461,7 +501,56 @@ fun Step3Generation(
                     text = if (state.isCompleted) stringResource(R.string.completed_trip_summary) else stringResource(R.string.suitcase_ready_title),
                     style = MaterialTheme.typography.headlineMedium
                 )
-                Text(state.aiJustification, style = MaterialTheme.typography.bodyMedium)
+
+                var isExpanded by remember { mutableStateOf(false) }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clickable { isExpanded = !isExpanded }
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Explicación del estilo",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (isExpanded) "Colapsar" else "Expandir",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = state.aiJustification,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = if (isExpanded) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        if (isExpanded) {
+                            if (state.weatherForecast?.hasHistoricalEstimate == true) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "⚠️ Algunas fechas contienen estimación histórica del año previo",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            com.myperfectoutfit.ui.components.WeatherAttributionView()
+                        }
+                    }
+                }
             }
 
             if (!state.isCompleted) {
@@ -757,7 +846,7 @@ fun Step3Generation(
                         SummaryRow(
                             icon = Icons.Default.Place,
                             label = stringResource(R.string.destination_label),
-                            value = state.tripName
+                            value = if (state.tripDestination.isNotBlank()) "${state.tripTitle} (${state.tripDestination})" else state.tripTitle
                         )
 
                         val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).apply {

@@ -9,6 +9,9 @@ import com.myperfectoutfit.data.remote.AzurePlanningService
 import com.myperfectoutfit.data.repository.PlanningRepository
 import com.myperfectoutfit.data.repository.SuitcaseRepository
 import com.myperfectoutfit.data.repository.WardrobeRepository
+import com.myperfectoutfit.data.weather.WeatherRepository
+import com.myperfectoutfit.data.weather.ForecastHorizon
+import com.myperfectoutfit.data.weather.WeatherForecastResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -26,7 +29,8 @@ data class PlanningUiState(
     val isTripModeActive: Boolean = false,
     val activeTripName: String? = null,
     val userInstruction: String = "",
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val weatherForecast: WeatherForecastResult? = null
 )
 
 @HiltViewModel
@@ -34,13 +38,17 @@ class PlanningViewModel @Inject constructor(
     private val repository: WardrobeRepository,
     private val planningRepository: PlanningRepository,
     private val suitcaseRepository: SuitcaseRepository,
-    private val azurePlanningService: AzurePlanningService
+    private val azurePlanningService: AzurePlanningService,
+    private val weatherRepository: WeatherRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlanningUiState())
     val uiState: StateFlow<PlanningUiState> = _uiState.asStateFlow()
 
     private val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    private val sdfUtc = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
 
     init {
         viewModelScope.launch {
@@ -220,6 +228,11 @@ class PlanningViewModel @Inject constructor(
     fun generateAiPlanningForRange(startMillis: Long, endMillis: Long) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+
+            val startDateIso = sdfUtc.format(Date(startMillis))
+            val endDateIso = sdfUtc.format(Date(endMillis))
+            val weatherResult = weatherRepository.getForecast(ForecastHorizon.MULTI_DAY_RANGE, startDateIso, endDateIso)
+            _uiState.update { it.copy(weatherForecast = weatherResult) }
             
             val state = _uiState.value
             val userId = state.userId
@@ -262,7 +275,8 @@ class PlanningViewModel @Inject constructor(
                 skirts = skirts,
                 customGarments = repository.getAllCustomGarments(userId).first().filter { it.laundryState == LaundryState.CLEAN },
                 userInstruction = state.userInstruction,
-                styleRules = repository.getActiveStyleRules(userId).first()
+                styleRules = repository.getActiveStyleRules(userId).first(),
+                weather = weatherResult
             )
 
             if (response.startsWith("Error")) {
@@ -270,13 +284,21 @@ class PlanningViewModel @Inject constructor(
                 return@launch
             }
 
-            val proposed = parseAiPlanningResponse(response, shirts, pants, shoes, ties, watches, fragrances, jackets, bags, dresses, skirts)
+            val calForDates = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = startMillis }
+            val targetDates = (0 until days).map {
+                val dateStr = sdfUtc.format(calForDates.time)
+                calForDates.add(Calendar.DAY_OF_MONTH, 1)
+                dateStr
+            }
+
+            val proposed = parseAiPlanningResponse(response, targetDates, shirts, pants, shoes, ties, watches, fragrances, jackets, bags, dresses, skirts)
             _uiState.update { it.copy(isLoading = false, proposedOutfits = proposed, userInstruction = "") }
         }
     }
 
     private fun parseAiPlanningResponse(
         response: String,
+        targetDates: List<String>,
         shirts: List<ShirtEntity>,
         pants: List<PantEntity>,
         shoes: List<ShoeEntity>,
@@ -289,14 +311,32 @@ class PlanningViewModel @Inject constructor(
         skirts: List<SkirtEntity>
     ): List<PlannedOutfitWithDetails> {
         val proposedList = mutableListOf<PlannedOutfitWithDetails>()
-        val daysBlocks = response.split(Regex("FECHA:", RegexOption.IGNORE_CASE)).filter { it.isNotBlank() }
-        
-        daysBlocks.forEach { block ->
+        val blocks = response.split(Regex("(FECHA:?|FECHA\\s*\\d{4}-\\d{2}-\\d{2})", RegexOption.IGNORE_CASE)).filter { it.isNotBlank() }
+
+        targetDates.forEachIndexed { index, expectedDateStr ->
             try {
-                val lines = block.lines()
-                val dateStr = lines[0].trim()
-                val notes = lines.find { it.contains("NOTAS:", ignoreCase = true) }?.split(":")?.getOrNull(1)?.trim()
-                val idsLine = lines.find { it.contains("IDS:", ignoreCase = true) } ?: ""
+                val block = blocks.find { it.contains(expectedDateStr) } ?: blocks.getOrNull(index) ?: return@forEachIndexed
+
+                val blockLines = block.lines()
+                val notesBuilder = StringBuilder()
+                var capturingNotes = false
+                for (line in blockLines) {
+                    if (line.contains("IDS:", ignoreCase = true)) {
+                        capturingNotes = false
+                    }
+                    if (capturingNotes) {
+                        notesBuilder.append(" ").append(line.trim())
+                    }
+                    if (line.contains("NOTAS:", ignoreCase = true)) {
+                        capturingNotes = true
+                        val afterColon = line.substringAfter("NOTAS:").trim()
+                        if (afterColon.isNotBlank()) {
+                            notesBuilder.append(afterColon)
+                        }
+                    }
+                }
+                val notes = notesBuilder.toString().trim().ifBlank { null }
+                val idsLine = blockLines.find { it.contains("IDS:", ignoreCase = true) } ?: block
 
                 fun parseId(tag: String): Long? {
                     return Regex("$tag=([^,\\s]+)", RegexOption.IGNORE_CASE)
@@ -317,7 +357,7 @@ class PlanningViewModel @Inject constructor(
 
                 val entity = PlannedOutfitEntity(
                     userId = _uiState.value.userId,
-                    dateString = dateStr,
+                    dateString = expectedDateStr,
                     shirtId = shirt?.id,
                     pantId = pant?.id,
                     shoeId = shoe?.id,
@@ -356,12 +396,12 @@ class PlanningViewModel @Inject constructor(
             selectedOutfits.forEach { proposed ->
                 planningRepository.savePlannedOutfit(proposed.plannedOutfit)
             }
-            _uiState.update { it.copy(proposedOutfits = emptyList()) }
+            _uiState.update { it.copy(proposedOutfits = emptyList(), weatherForecast = null) }
         }
     }
 
     fun discardProposedOutfits() {
-        _uiState.update { it.copy(proposedOutfits = emptyList()) }
+        _uiState.update { it.copy(proposedOutfits = emptyList(), weatherForecast = null) }
     }
 
     // Lógica de conflictos
